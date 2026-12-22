@@ -5,6 +5,7 @@ import Link from "next/link";
 import * as React from "react";
 import { Button } from "../../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../../components/ui/dialog";
+import { fetchAllPagesPayload } from "@/lib/paginated-fetch";
 
 interface Recipient {
   id: string;
@@ -80,10 +81,8 @@ export function BulkMenuDialog({ open, onClose }: { open: boolean; onClose: () =
       setLoadError(null);
     }
     try {
-      const res = await fetch("/api/admin/menu-broadcast", { cache: "no-store" });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || "Não foi possível verificar o envio.");
-      setOverview(body as Overview);
+      const body = await fetchAllPagesPayload<Recipient>("/api/admin/menu-broadcast", 100);
+      setOverview(body as unknown as Overview);
       if (!quiet) setPhase("ready");
     } catch (err) {
       if (!quiet) setLoadError(err instanceof Error ? err.message : "Erro ao verificar o envio.");

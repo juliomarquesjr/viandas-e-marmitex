@@ -182,6 +182,8 @@ export default function AdminCustomersPage() {
 
   // Estados de dados
   const [customers, setCustomers] = React.useState<Customer[]>([]);
+  const [totalCustomers, setTotalCustomers] = React.useState(0);
+  const [customerSummary, setCustomerSummary] = React.useState<any>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -266,20 +268,27 @@ export default function AdminCustomersPage() {
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch("/api/customers", {
+      const params = new URLSearchParams({
+        page: String(currentPage), size: String(itemsPerPage), summary: "1", status: statusFilter,
+      });
+      if (searchTerm.trim()) params.set("q", searchTerm.trim());
+      const response = await fetch(`/api/customers?${params}`, {
         cache: "no-store",
         headers: { "Cache-Control": "no-cache" },
       });
       if (!response.ok) throw new Error("Falha ao carregar clientes");
       const result = await response.json();
       setCustomers(result.data || []);
+      setTotalCustomers(result.pagination?.total ?? (result.data || []).length);
+      setCustomerSummary(result.summary ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao carregar clientes");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [currentPage, itemsPerPage, searchTerm, statusFilter]);
 
+  React.useEffect(() => { setCurrentPage(1); }, [searchTerm, statusFilter]);
   React.useEffect(() => {
     loadCustomers();
   }, [loadCustomers]);
@@ -502,37 +511,14 @@ export default function AdminCustomersPage() {
     }
   };
 
-  const filteredCustomers = React.useMemo(() => {
-    const rawSearch = searchTerm.trim();
-    const normalizedSearch = rawSearch.toLowerCase();
-
-    return customers.filter((customer) => {
-      const matchesSearch =
-        !normalizedSearch ||
-        customer.name.toLowerCase().includes(normalizedSearch) ||
-        customer.phone.includes(rawSearch) ||
-        customer.email?.toLowerCase().includes(normalizedSearch) ||
-        customer.doc?.includes(rawSearch) ||
-        customer.barcode?.includes(rawSearch);
-
-      const matchesStatus =
-        statusFilter === "all" ||
-        (statusFilter === "active" && customer.active) ||
-        (statusFilter === "inactive" && !customer.active);
-
-      return matchesSearch && matchesStatus;
-    });
-  }, [customers, searchTerm, statusFilter]);
+  const filteredCustomers = customers;
 
   const totalFilteredPages = Math.max(
     1,
-    Math.ceil(filteredCustomers.length / itemsPerPage) || 1
+    Math.ceil(totalCustomers / itemsPerPage) || 1
   );
 
-  const paginatedCustomers = React.useMemo(() => {
-    const start = (currentPage - 1) * itemsPerPage;
-    return filteredCustomers.slice(start, start + itemsPerPage);
-  }, [filteredCustomers, currentPage, itemsPerPage]);
+  const paginatedCustomers = filteredCustomers;
 
   React.useEffect(() => {
     if (currentPage > totalFilteredPages) {
@@ -637,7 +623,7 @@ export default function AdminCustomersPage() {
       ) : (
         <>
           {/* Estatísticas */}
-          <CustomerStatsCards customers={customers} />
+          <CustomerStatsCards summary={customerSummary} />
 
           {/* Filtros */}
           <CustomerFilterBar
@@ -647,8 +633,8 @@ export default function AdminCustomersPage() {
             onStatusChange={setStatusFilter}
             viewMode={viewMode}
             onViewModeChange={handleViewModeChange}
-            totalCount={customers.length}
-            filteredCount={filteredCustomers.length}
+            totalCount={customerSummary?.total ?? totalCustomers}
+            filteredCount={totalCustomers}
           />
 
           {/* Listagem */}
@@ -679,7 +665,7 @@ export default function AdminCustomersPage() {
               pagination={{
                 page: currentPage,
                 pageSize: itemsPerPage,
-                total: filteredCustomers.length,
+                total: totalCustomers,
                 onPageChange: setCurrentPage,
                 onPageSizeChange: handleItemsPerPageChange,
               }}
@@ -696,7 +682,7 @@ export default function AdminCustomersPage() {
               pagination={{
                 page: currentPage,
                 pageSize: itemsPerPage,
-                total: filteredCustomers.length,
+                total: totalCustomers,
                 onPageChange: setCurrentPage,
                 onPageSizeChange: handleItemsPerPageChange,
               }}

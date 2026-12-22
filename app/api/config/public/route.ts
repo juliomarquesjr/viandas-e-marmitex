@@ -14,7 +14,8 @@ export async function GET(request: Request) {
           in: ['contact', 'branding', 'payment']
         }
       },
-      orderBy: [{ category: 'asc' }, { key: 'asc' }]
+      orderBy: [{ category: 'asc' }, { key: 'asc' }],
+      take: 500,
     });
 
     return NextResponse.json(configs);

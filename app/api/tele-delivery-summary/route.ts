@@ -1,14 +1,7 @@
+import { requireStaff } from '@/lib/staff-session';
 import { NextRequest, NextResponse } from 'next/server';
-import { dateStringSP, endOfDaySP, startOfDaySP } from '@/lib/date-range';
+import { endOfDaySP, startOfDaySP } from '@/lib/date-range';
 import prisma from '@/lib/prisma';
-
-interface TeleDeliverySale {
-  id: string;
-  date: string;
-  quantity: number;
-  priceCents: number;
-  totalCents: number;
-}
 
 interface TeleDeliveryByDay {
   date: string;
@@ -17,6 +10,8 @@ interface TeleDeliveryByDay {
 }
 
 export async function GET(request: NextRequest) {
+  const auth = await requireStaff();
+  if ('error' in auth) return auth.error;
   try {
     const searchParams = request.nextUrl.searchParams;
     const startDate = searchParams.get('startDate');
@@ -48,70 +43,39 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Buscar vendas de tele entrega no período
-    const orders = await prisma.order.findMany({
-      where: {
-        createdAt: {
-          gte: start,
-          lte: end,
-        },
-        items: {
-          some: {
-            productId: productId,
-          },
-        },
-      },
-      include: {
-        items: {
-          where: {
-            productId: productId,
-          },
-        },
-      },
-      orderBy: {
-        createdAt: 'asc',
-      },
-    });
+    // Período com teto: relatório agregado, não listagem sem limite
+    const periodDays = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
+    if (periodDays > 366) {
+      return NextResponse.json(
+        { error: 'Período máximo de 366 dias' },
+        { status: 400 }
+      );
+    }
 
-    // Dia da venda em Brasília (o servidor roda em UTC; ver lib/date-range.ts)
-    const toLocalDateKey = (d: Date) => dateStringSP(d);
+    // Agregação por dia NO BANCO (antes baixava todos os pedidos+itens do
+    // período e somava no servidor de aplicação).
+    const rows = await prisma.$queryRaw<
+      { date: string; quantity: bigint | number; total: bigint | number; sales: bigint | number }[]
+    >`
+      SELECT
+        TO_CHAR(DATE_TRUNC('day', o."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo'), 'YYYY-MM-DD') AS date,
+        COALESCE(SUM(oi.quantity), 0) AS quantity,
+        COALESCE(SUM(oi.quantity * oi."priceCents"), 0) AS total,
+        COUNT(*) AS sales
+      FROM "OrderItem" oi
+      INNER JOIN "Order" o ON o.id = oi."orderId"
+      WHERE oi."productId" = ${productId}
+        AND o."createdAt" >= ${start} AND o."createdAt" <= ${end}
+      GROUP BY DATE_TRUNC('day', o."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo')
+      ORDER BY date ASC`;
 
-    // Processar dados
-    const sales: TeleDeliverySale[] = orders.flatMap((order: any) =>
-      order.items.map((item: any) => ({
-        id: order.id,
-        date: toLocalDateKey(order.createdAt),
-        quantity: item.quantity,
-        priceCents: item.priceCents,
-        totalCents: item.quantity * item.priceCents,
-      }))
-    );
-
-    // Agrupar por dia (date já é YYYY-MM-DD local)
-    const salesByDay: TeleDeliveryByDay[] = sales.reduce((acc: TeleDeliveryByDay[], sale: TeleDeliverySale) => {
-      const dateKey = sale.date;
-      const existingDay = acc.find(day => day.date === dateKey);
-      
-      if (existingDay) {
-        existingDay.quantity += sale.quantity;
-        existingDay.totalCents += sale.totalCents;
-      } else {
-        acc.push({
-          date: dateKey,
-          quantity: sale.quantity,
-          totalCents: sale.totalCents,
-        });
-      }
-      
-      return acc;
-    }, []);
-
-    // Ordenar por data
-    salesByDay.sort((a, b) => a.date.localeCompare(b.date));
-
-    // Calcular resumo
-    const totalSales = sales.length;
-    const totalAmountCents = sales.reduce((sum: number, sale: TeleDeliverySale) => sum + sale.totalCents, 0);
+    const salesByDay: TeleDeliveryByDay[] = rows.map((row) => ({
+      date: row.date,
+      quantity: Number(row.quantity),
+      totalCents: Number(row.total),
+    }));
+    const totalSales = rows.reduce((sum, row) => sum + Number(row.sales), 0);
+    const totalAmountCents = salesByDay.reduce((sum, day) => sum + day.totalCents, 0);
     const averageAmountCents = totalSales > 0 ? Math.round(totalAmountCents / totalSales) : 0;
     const totalDays = salesByDay.length;
 

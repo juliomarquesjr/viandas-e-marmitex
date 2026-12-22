@@ -59,7 +59,8 @@ export function PreOrderRow({ preOrder, selected, onSelect, now, onResponded }: 
         onClick={() => onSelect(preOrder)}
         aria-current={selected ? "true" : undefined}
         className={cn(
-          "flex w-full items-start gap-3 py-3 pl-[18px] pr-3.5 text-left",
+          "flex w-full items-start gap-3 pl-[18px] pr-3.5 text-left",
+          "py-3",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--ring)]",
         )}
       >
@@ -82,7 +83,6 @@ export function PreOrderRow({ preOrder, selected, onSelect, now, onResponded }: 
               >
                 {name}
               </span>
-              {isOnline(preOrder) && <OnlineBadge />}
             </span>
             <span className="flex-none text-sm font-bold tabular-nums tracking-tight text-[color:var(--foreground)]">
               {formatCurrency(preOrder.totalCents)}
@@ -118,6 +118,7 @@ export function PreOrderRow({ preOrder, selected, onSelect, now, onResponded }: 
           </span>
 
           <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            {isOnline(preOrder) && <OnlineBadge />}
             <span
               className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold"
               style={{ background: "var(--st-bg)", color: "var(--st-fg)" }}

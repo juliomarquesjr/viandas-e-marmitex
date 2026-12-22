@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Popover, PopoverContent, PopoverTrigger } from "@/app/components/ui/popover";
 import { EMOJI_GROUPS } from "@/lib/messages/format";
 import { applyQuickReply, type QuickReply } from "@/lib/whatsapp-quick-replies";
+import { fetchAllPages, fetchAllPagesPayload } from "@/lib/paginated-fetch";
 import {
   audienceCounts,
   audienceMembers,
@@ -109,16 +110,10 @@ export function BulkSendDialog({ open, onClose, onSent }: { open: boolean; onClo
       setLoadError(null);
     }
     const [audiences, menu] = await Promise.allSettled([
-      fetch("/api/admin/whatsapp/broadcast", { cache: "no-store" }).then(async (r) => {
-        const body = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(body.error || "Não foi possível carregar os clientes.");
-        return body as { recipients: BroadcastRecipient[] };
-      }),
-      fetch("/api/admin/menu-broadcast", { cache: "no-store" }).then(async (r) => {
-        const body = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(body.error || "Não foi possível verificar o cardápio.");
-        return body as MenuOverview;
-      }),
+      fetchAllPages<BroadcastRecipient>("/api/admin/whatsapp/broadcast", 100).then((recipients) => ({ recipients })),
+      fetchAllPagesPayload<{ id: string; receivedAt: string | null }>("/api/admin/menu-broadcast", 100).then(
+        (body) => body as unknown as MenuOverview,
+      ),
     ]);
     if (menu.status === "fulfilled") setMenuInfo(menu.value);
     if (audiences.status === "fulfilled") {

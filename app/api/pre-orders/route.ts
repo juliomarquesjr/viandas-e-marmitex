@@ -4,6 +4,7 @@ import { parseDayRange } from '@/lib/date-range';
 import { AWAITING_MESSAGE, CLOSED_MESSAGE, isAwaitingApproval, isClosedOnline } from '@/lib/online-ordering';
 import { publishToCustomer } from '@/lib/realtime';
 import { requireStaff } from '@/lib/staff-session';
+import { paginationMeta, parsePagination } from '@/lib/pagination';
 import { canNotifyOnWhatsapp, notifyOrderEvent } from '@/lib/messages/order-status-send';
 import {
   isCashMethod,
@@ -154,34 +155,102 @@ export async function GET(request: Request) {
   // Caso contrário, listar pré-pedidos com filtros
   try {
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get('page') || '1');
-    const size = parseInt(searchParams.get('size') || '20');
+    const pagination = parsePagination(searchParams, { defaultSize: 50 });
+    if ('error' in pagination) {
+      return NextResponse.json({ error: pagination.error }, { status: 400 });
+    }
     const customerId = searchParams.get('customerId') || null;
     const startDate = searchParams.get('startDate');
     const endDate = searchParams.get('endDate');
-    
-    const where: any = {};
-    
-    // Filtro por cliente
-    if (customerId) {
-      where.customerId = customerId;
+    // Filtros de etapa no servidor: a tela filtra sem precisar baixar tudo.
+    const deliveryStatusParam = searchParams.get('deliveryStatus');
+    const approval = searchParams.get('approval');
+    const source = searchParams.get('source');
+    const stage = searchParams.get('stage');
+    const q = (searchParams.get('q') || '').trim();
+    const excludeCancelled = ['1', 'true'].includes((searchParams.get('excludeCancelled') || '').toLowerCase());
+    const DELIVERY_STATUSES = ['pending','preparing','ready','out_for_delivery','in_transit','delivered','cancelled'];
+    const deliveryStatuses = deliveryStatusParam
+      ? deliveryStatusParam.split(',').map((value) => value.trim()).filter(Boolean)
+      : [];
+    if (deliveryStatuses.some((value) => !DELIVERY_STATUSES.includes(value))) {
+      return NextResponse.json({ error: 'deliveryStatus inválido' }, { status: 400 });
     }
-    
-    // Filtro por data: o dia é o dia em Brasília (ver lib/date-range.ts)
+    if (approval && !['awaiting','accepted','rejected','cancelled'].includes(approval)) {
+      return NextResponse.json({ error: 'approval inválido' }, { status: 400 });
+    }
+    if (source && !['online','staff'].includes(source)) {
+      return NextResponse.json({ error: 'source inválido' }, { status: 400 });
+    }
+    const STAGES = ['aprovacao','fila','producao','pronto','rota','cobrar','faturado','cancelado'];
+    if (stage && !STAGES.includes(stage)) {
+      return NextResponse.json({ error: 'stage inválido' }, { status: 400 });
+    }
+    if (q.length > 100) {
+      return NextResponse.json({ error: 'Busca muito longa' }, { status: 400 });
+    }
+
+    // Recorte-base do resumo: período + cliente + busca. Etapa/cancelados NÃO
+    // entram aqui, senão a trilha colapsaria ao filtrar por uma etapa.
+    const summaryWhere: any = {};
+    if (customerId) summaryWhere.customerId = customerId;
     const range = parseDayRange(startDate, endDate);
     if (range === 'invalid') {
       return NextResponse.json({ error: 'Período inválido' }, { status: 400 });
     }
-    if (range) {
-      where.createdAt = range;
+    if (range) summaryWhere.createdAt = range;
+    if (q) {
+      summaryWhere.OR = [
+        { id: { contains: q, mode: 'insensitive' } },
+        { notes: { contains: q, mode: 'insensitive' } },
+        { customer: { is: { name: { contains: q, mode: 'insensitive' } } } },
+        { customer: { is: { phone: { contains: q } } } },
+        { items: { some: { product: { is: { name: { contains: q, mode: 'insensitive' } } } } } },
+      ];
     }
-    
-    const [preOrders, total] = await Promise.all([
+
+    const awaitingCondition = { source: 'online', approval: 'awaiting' };
+    const notAwaitingCondition = { NOT: { AND: [{ source: 'online' }, { approval: 'awaiting' }] } };
+    const stageCondition = (() => {
+      switch (stage) {
+        case 'aprovacao': return awaitingCondition;
+        case 'fila': return { AND: [notAwaitingCondition, { deliveryStatus: 'pending' }] };
+        case 'producao': return { AND: [notAwaitingCondition, { deliveryStatus: 'preparing' }] };
+        case 'pronto': return { AND: [notAwaitingCondition, { deliveryStatus: 'ready' }] };
+        case 'rota': return { AND: [notAwaitingCondition, { deliveryStatus: { in: ['out_for_delivery', 'in_transit'] } }] };
+        case 'cobrar': return { AND: [notAwaitingCondition, { deliveryStatus: 'delivered' }] };
+        case 'cancelado': return { AND: [notAwaitingCondition, { deliveryStatus: 'cancelled' }] };
+        // Faturado não é um registro de pré-pedido: a conversão apaga o pré-pedido.
+        case 'faturado': return { id: { in: [] } };
+        default: return null;
+      }
+    })();
+
+    const where: any = { ...summaryWhere };
+    const andConditions: any[] = [];
+    if (deliveryStatuses.length === 1) where.deliveryStatus = deliveryStatuses[0];
+    if (deliveryStatuses.length > 1) where.deliveryStatus = { in: deliveryStatuses };
+    if (approval) where.approval = approval;
+    if (source) where.source = source;
+    if (stageCondition) andConditions.push(stageCondition);
+    if (excludeCancelled && stage !== 'cancelado') {
+      andConditions.push({ deliveryStatus: { not: 'cancelled' } });
+    }
+    if (andConditions.length) where.AND = andConditions;
+
+    // Itens da trilha acompanham o recorte da lista; aguardando aprovação só
+    // entra quando o operador filtrou justamente por aprovação.
+    const itemsWhere: any = { ...where };
+    if (stage !== 'aprovacao') {
+      itemsWhere.AND = [...(itemsWhere.AND ?? []), notAwaitingCondition];
+    }
+
+    const [preOrders, total, byStatus, awaitingAgg, summaryTotal, stageRows, itemRows, itemsOrderCount] = await Promise.all([
       prisma.preOrder.findMany({
         where,
-        skip: (page - 1) * size,
-        take: size,
-        orderBy: { createdAt: 'desc' },
+        skip: pagination.skip,
+        take: pagination.take,
+        orderBy: { createdAt: stage === 'aprovacao' ? 'asc' : 'desc' },
         select: {
           id: true,
           customerId: true,
@@ -221,17 +290,117 @@ export async function GET(request: Request) {
           }
         }
       }),
-      prisma.preOrder.count({ where })
+      prisma.preOrder.count({ where }),
+      prisma.preOrder.groupBy({
+        by: ['deliveryStatus'],
+        where: summaryWhere,
+        _count: { _all: true },
+        _sum: { totalCents: true },
+      }),
+      prisma.preOrder.aggregate({
+        where: { ...summaryWhere, source: 'online', approval: 'awaiting' },
+        _count: { _all: true },
+        _sum: { totalCents: true },
+      }),
+      prisma.preOrder.count({ where: summaryWhere }),
+      prisma.preOrder.groupBy({
+        by: ['deliveryStatus', 'source', 'approval'],
+        where: summaryWhere,
+        _count: { _all: true },
+        _sum: { totalCents: true },
+      }),
+      prisma.preOrderItem.groupBy({
+        by: ['productId'],
+        where: { preOrder: { is: itemsWhere } },
+        _sum: { quantity: true, weightKg: true },
+        _count: { _all: true },
+        orderBy: { _sum: { quantity: 'desc' } },
+        take: 30,
+      }),
+      prisma.preOrder.count({ where: itemsWhere }),
     ]);
-    
+
+    const byDeliveryStatus: Record<string, { count: number; totalCents: number }> = {};
+    let summaryTotalCents = 0;
+    for (const row of byStatus) {
+      const key = row.deliveryStatus ?? 'pending';
+      byDeliveryStatus[key] = {
+        count: row._count._all,
+        totalCents: row._sum.totalCents ?? 0,
+      };
+      summaryTotalCents += row._sum.totalCents ?? 0;
+    }
+
+    // Etapa semântica da tela (aprovação tem precedência sobre o status de
+    // entrega), agregada no servidor sobre todo o recorte — não só a página.
+    const byStage: Record<string, { count: number; totalCents: number }> = {};
+    for (const key of STAGES) byStage[key] = { count: 0, totalCents: 0 };
+    for (const row of stageRows) {
+      const stageKey =
+        row.source === 'online' && row.approval === 'awaiting'
+          ? 'aprovacao'
+          : row.deliveryStatus === 'preparing'
+            ? 'producao'
+            : row.deliveryStatus === 'ready'
+              ? 'pronto'
+              : row.deliveryStatus === 'out_for_delivery' || row.deliveryStatus === 'in_transit'
+                ? 'rota'
+                : row.deliveryStatus === 'delivered'
+                  ? 'cobrar'
+                  : row.deliveryStatus === 'cancelled'
+                    ? 'cancelado'
+                    : 'fila';
+      byStage[stageKey].count += row._count._all;
+      byStage[stageKey].totalCents += row._sum.totalCents ?? 0;
+    }
+    const money = {
+      openCents: ['fila', 'producao', 'pronto', 'rota', 'cobrar'].reduce(
+        (sum, key) => sum + byStage[key].totalCents,
+        0,
+      ),
+      dueCents: byStage.cobrar.totalCents,
+      billedCents: byStage.faturado.totalCents,
+    };
+
+    const itemProducts = itemRows.length
+      ? await prisma.product.findMany({
+          where: { id: { in: itemRows.map((row) => row.productId) } },
+          select: { id: true, name: true, pricePerKgCents: true },
+        })
+      : [];
+    const productById = new Map(itemProducts.map((product) => [product.id, product]));
+    const items = itemRows
+      .map((row) => {
+        const product = productById.get(row.productId);
+        const kg = Number(row._sum.weightKg ?? 0);
+        const byWeight = kg > 0;
+        return {
+          productId: row.productId,
+          name: product?.name ?? 'Produto removido',
+          units: byWeight ? 0 : (row._sum.quantity ?? 0),
+          kg,
+          byWeight,
+        };
+      })
+      .sort((a, b) => (b.byWeight ? b.kg : b.units) - (a.byWeight ? a.kg : a.units));
+
     return NextResponse.json({
       data: preOrders,
-      pagination: {
-        page,
-        size,
-        total,
-        pages: Math.ceil(total / size)
-      }
+      pagination: paginationMeta(pagination.page, pagination.size, total),
+      summary: {
+        total: summaryTotal,
+        totalCents: summaryTotalCents,
+        byDeliveryStatus,
+        byStage,
+        money,
+        cancelledCount: byStage.cancelado.count,
+        items,
+        itemsOrderCount,
+        awaiting: {
+          count: awaitingAgg._count._all,
+          totalCents: awaitingAgg._sum.totalCents ?? 0,
+        },
+      },
     });
   } catch (error) {
     console.error('Error fetching pre-orders:', error);

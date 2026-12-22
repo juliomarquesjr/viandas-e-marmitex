@@ -1,3 +1,4 @@
+import { requireAdmin } from '@/lib/staff-session';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 
@@ -5,6 +6,8 @@ export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireAdmin();
+  if ('error' in auth) return auth.error;
   try {
     const { id } = await params;
     const body = await request.json();
@@ -57,6 +60,8 @@ export async function DELETE(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireAdmin();
+  if ('error' in auth) return auth.error;
   try {
     const { id } = await params;
 

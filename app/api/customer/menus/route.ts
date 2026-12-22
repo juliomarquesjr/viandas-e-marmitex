@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
     const until = params.get('until');
     const to = until === 'today' ? today : until === 'tomorrow' ? addDaysToDay(today, 1) : lastVisible;
     const menus = await listMenuSummaries({ published: true, to: to < lastVisible ? to : lastVisible, before, limit });
-    return NextResponse.json({ today, daysAhead, lastVisible, menus }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json({ today, daysAhead, lastVisible, menus, pagination: { size: limit, hasNext: menus.length >= limit, nextBefore: menus.length ? menus[menus.length - 1].date : null } }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     // migration ainda não aplicada: nada de cardápio, sem quebrar o app
     if (isMissingTable(error)) return NextResponse.json({ today, menus: [] });

@@ -1,3 +1,4 @@
+import { requireStaff } from '@/lib/staff-session';
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 
@@ -5,6 +6,8 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireStaff();
+  if ('error' in auth) return auth.error;
   try {
     const { id } = await params;
     const customer = await prisma.customer.findUnique({

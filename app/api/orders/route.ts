@@ -1,3 +1,5 @@
+import { requireStaff } from '@/lib/staff-session';
+import { paginationMeta, parsePagination } from '@/lib/pagination';
 import { authOptions } from '@/lib/auth';
 import prisma from '@/lib/prisma';
 import { noonOfDaySP, parseDayRange, todaySP } from '@/lib/date-range';
@@ -8,14 +10,19 @@ import { NextResponse } from 'next/server';
 
 // GET - Listar pedidos com filtros
 export async function GET(request: Request) {
+  const auth = await requireStaff();
+  if ('error' in auth) return auth.error;
   try {
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get('page') || '1');
-    const size = parseInt(searchParams.get('size') || '20');
-    
-    // Se o tamanho for muito grande (como 1000), buscar todos os dados sem paginação
-    const shouldPaginate = size < 1000;
+    // Paginação sempre no servidor, com teto: size gigante é limitado,
+    // nunca desliga a paginação (antes size>=1000 baixava tudo).
+    const pagination = parsePagination(searchParams);
+    if ('error' in pagination) {
+      return NextResponse.json({ error: pagination.error }, { status: 400 });
+    }
     const status = searchParams.get('status') || 'all';
+    const q = searchParams.get('q')?.trim() || '';
+    const withSummary = searchParams.get('summary') === '1';
     const customerId = searchParams.get('customerId') || null;
     const startDate = searchParams.get('startDate');
     const endDate = searchParams.get('endDate');
@@ -45,14 +52,21 @@ export async function GET(request: Request) {
     where.paymentMethod = {
       not: 'ficha_payment'
     };
+
+    // Busca textual no servidor (antes a tela baixava tudo e filtrava)
+    if (q) {
+      where.OR = [
+        { id: { contains: q, mode: 'insensitive' } },
+        { customer: { name: { contains: q, mode: 'insensitive' } } },
+        { customer: { phone: { contains: q } } },
+      ];
+    }
     
-    const [orders, total] = await Promise.all([
+    const [orders, total, summary] = await Promise.all([
       prisma.order.findMany({
         where,
-        ...(shouldPaginate ? {
-          skip: (page - 1) * size,
-          take: size,
-        } : {}),
+        skip: pagination.skip,
+        take: pagination.take,
         orderBy: { createdAt: 'desc' },
         select: {
           id: true,
@@ -87,18 +101,55 @@ export async function GET(request: Request) {
           }
         }
       }),
-      prisma.order.count({ where })
+      prisma.order.count({ where }),
+      // Resumo do período/filtro agregado no banco, só quando a tela pede
+      withSummary
+        ? (async () => {
+            const [all, avulsas, ficha, other, productGroups] = await Promise.all([
+              prisma.order.aggregate({ where, _sum: { totalCents: true }, _count: { _all: true } }),
+              prisma.order.aggregate({ where: { ...where, customerId: null }, _sum: { totalCents: true }, _count: { _all: true } }),
+              prisma.order.aggregate({ where: { ...where, paymentMethod: 'invoice' }, _sum: { totalCents: true }, _count: { _all: true } }),
+              prisma.order.aggregate({
+                where: { ...where, customerId: { not: null }, paymentMethod: { notIn: ['ficha_payment', 'invoice'] } },
+                _sum: { totalCents: true }, _count: { _all: true },
+              }),
+              prisma.orderItem.groupBy({
+                by: ['productId'],
+                where: { order: where },
+                _sum: { quantity: true },
+                orderBy: { _sum: { quantity: 'desc' } },
+                take: 50,
+              }),
+            ]);
+            const products = await prisma.product.findMany({
+              where: { id: { in: productGroups.map((g) => g.productId) } },
+              select: { id: true, name: true },
+            });
+            const nameById = new Map(products.map((product) => [product.id, product.name]));
+            const totalCents = all._sum.totalCents ?? 0;
+            const avulsasCents = avulsas._sum.totalCents ?? 0;
+            const fichaCents = ficha._sum.totalCents ?? 0;
+            return {
+              orders: all._count._all,
+              totalCents,
+              avulsas: { orders: avulsas._count._all, totalCents: avulsasCents },
+              ficha: { orders: ficha._count._all, totalCents: fichaCents },
+              other: { orders: other._count._all, totalCents: other._sum.totalCents ?? 0 },
+              productSummary: productGroups.map((group) => ({
+                productId: group.productId,
+                productName: nameById.get(group.productId) ?? 'Produto',
+                totalQuantity: group._sum.quantity ?? 0,
+              })),
+            };
+          })()
+        : Promise.resolve(null),
     ]);
 
     
     return NextResponse.json({
       data: orders,
-      pagination: {
-        page,
-        size,
-        total,
-        pages: Math.ceil(total / size)
-      }
+      pagination: paginationMeta(pagination.page, pagination.size, total),
+      ...(summary ? { summary } : {}),
     });
   } catch (error) {
     console.error('Error fetching orders:', error);

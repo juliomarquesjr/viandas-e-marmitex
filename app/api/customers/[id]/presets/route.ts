@@ -1,5 +1,6 @@
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { MAX_CATALOG_PAGE_SIZE, paginationMeta, parsePagination } from "@/lib/pagination";
 import { getServerSession } from "next-auth";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -31,8 +32,15 @@ export async function GET(
       );
     }
 
-    // Buscar presets com informações dos produtos
-    const presets = await prisma.customerProductPreset.findMany({
+    const pagination = parsePagination(new URL(request.url).searchParams, {
+      defaultSize: MAX_CATALOG_PAGE_SIZE, maxSize: MAX_CATALOG_PAGE_SIZE,
+    });
+    if ('error' in pagination) return NextResponse.json({ error: pagination.error }, { status: 400 });
+    // Buscar presets com informações dos produtos (página com teto)
+    const [presets, total] = await Promise.all([
+      prisma.customerProductPreset.findMany({
+      skip: pagination.skip,
+      take: pagination.take,
       where: {
         customerId,
         active: true,
@@ -52,11 +60,14 @@ export async function GET(
       orderBy: {
         createdAt: "asc",
       },
-    });
+      }),
+      prisma.customerProductPreset.count({ where: { customerId, active: true } }),
+    ]);
 
     return NextResponse.json({
       success: true,
       data: presets,
+      pagination: paginationMeta(pagination.page, pagination.size, total),
     });
   } catch (error) {
     console.error("Erro ao buscar presets:", error);

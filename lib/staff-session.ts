@@ -39,3 +39,25 @@ export async function requireAdmin(): Promise<{ staff: StaffSession } | { error:
   }
   return auth;
 }
+
+/** Cliente logado na área do cliente (sessão separada da de funcionário). */
+export async function requireCustomer(): Promise<{ customerId: string } | { error: NextResponse }> {
+  const { getCustomerSession } = await import('@/lib/customer-auth');
+  const session = await getCustomerSession();
+  if (!session?.user?.customerId) {
+    return { error: NextResponse.json({ error: 'Não autenticado' }, { status: 401 }) };
+  }
+  return { customerId: session.user.customerId };
+}
+
+/**
+ * Funcionário OU cliente logado. Para rotas compartilhadas entre as duas áreas
+ * (ex.: gerar QR Pix, geocodificar, servir imagem local) que não podem ficar públicas.
+ */
+export async function requireAnySession(): Promise<{ error: NextResponse } | { ok: true }> {
+  const staff = await requireStaff();
+  if (!('error' in staff)) return { ok: true };
+  const customer = await requireCustomer();
+  if (!('error' in customer)) return { ok: true };
+  return { error: NextResponse.json({ error: 'Não autenticado' }, { status: 401 }) };
+}

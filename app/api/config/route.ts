@@ -33,9 +33,12 @@ export async function GET(request: Request) {
 
     if (category) {
       // Buscar configurações por categoria
+      // Snapshot chave-valor finito (configurações), com teto duro:
+      // paginar quebraria quem precisa do conjunto inteiro (branding etc.).
       const configs = await prisma.systemConfig.findMany({
         where: { category },
-        orderBy: { key: 'asc' }
+        orderBy: { key: 'asc' },
+        take: 500,
       });
       
       return NextResponse.json(configs);
@@ -43,7 +46,8 @@ export async function GET(request: Request) {
 
     // Buscar todas as configurações
     const configs = await prisma.systemConfig.findMany({
-      orderBy: [{ category: 'asc' }, { key: 'asc' }]
+      orderBy: [{ category: 'asc' }, { key: 'asc' }],
+      take: 500,
     });
 
     return NextResponse.json(configs);

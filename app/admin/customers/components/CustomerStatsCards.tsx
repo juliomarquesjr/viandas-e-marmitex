@@ -8,11 +8,12 @@ type CustomerLike = {
 };
 
 interface CustomerStatsCardsProps {
-  customers: CustomerLike[];
+  customers?: CustomerLike[];
+  summary?: { total: number; active: number; inactive: number; withEmail: number } | null;
 }
 
-export function CustomerStatsCards({ customers }: CustomerStatsCardsProps) {
-  const stats = {
+export function CustomerStatsCards({ customers = [], summary }: CustomerStatsCardsProps) {
+  const stats = summary ?? {
     total: customers.length,
     active: customers.filter((c) => c.active).length,
     inactive: customers.filter((c) => !c.active).length,

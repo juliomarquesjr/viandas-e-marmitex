@@ -1,5 +1,7 @@
 "use client";
 
+import { fetchAllPages } from "@/lib/paginated-fetch";
+
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -220,7 +222,7 @@ export function CustomerSummaryModal({
     setLoading(true);
 
     Promise.all([
-      fetch(`/api/orders?customerId=${customer.id}&size=1000`).then((r) => r.json()),
+      fetchAllPages<any>(`/api/orders?customerId=${customer.id}`, 100).then((data) => ({ data })),
       fetch(`/api/ficha-payments?customerId=${customer.id}`).then((r) => r.json()),
     ])
       .then(([ordersData, fichaData]) => {

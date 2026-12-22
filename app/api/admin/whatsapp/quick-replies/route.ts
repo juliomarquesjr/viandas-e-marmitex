@@ -2,16 +2,30 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { requireAdmin } from '@/lib/staff-session';
 import { validateQuickReply } from '@/lib/whatsapp-quick-replies';
+import { MAX_CATALOG_PAGE_SIZE, paginationMeta, parsePagination } from '@/lib/pagination';
 
 const select = { id: true, title: true, text: true, shortcut: true, position: true } as const;
 
 // GET - Respostas rápidas do atendimento (na ordem em que o administrador organizou)
-export async function GET() {
+export async function GET(request: Request) {
   const auth = await requireAdmin();
   if ('error' in auth) return auth.error;
+  const pagination = parsePagination(new URL(request.url).searchParams, {
+    defaultSize: MAX_CATALOG_PAGE_SIZE, maxSize: MAX_CATALOG_PAGE_SIZE,
+  });
+  if ('error' in pagination) return NextResponse.json({ error: pagination.error }, { status: 400 });
   try {
-    const replies = await prisma.whatsAppQuickReply.findMany({ orderBy: [{ position: 'asc' }, { createdAt: 'asc' }], select });
-    return NextResponse.json({ replies }, { headers: { 'Cache-Control': 'no-store' } });
+    const [replies, total] = await Promise.all([
+      prisma.whatsAppQuickReply.findMany({
+        orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+        skip: pagination.skip, take: pagination.take, select,
+      }),
+      prisma.whatsAppQuickReply.count(),
+    ]);
+    return NextResponse.json(
+      { replies, pagination: paginationMeta(pagination.page, pagination.size, total) },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (error) {
     console.error('Error listing quick replies:', error);
     return NextResponse.json({ error: 'Erro ao carregar as respostas rápidas' }, { status: 500 });

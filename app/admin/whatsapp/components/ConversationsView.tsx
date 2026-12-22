@@ -145,6 +145,8 @@ export function ConversationsView() {
   // a tela é a própria área de trabalho: ocupa todo o espaço e gerencia o próprio cabeçalho
   useFullBleedLayout();
   const [list, setList] = useState<Conversation[] | null>(null);
+  const [listPage, setListPage] = useState(1);
+  const [listHasNext, setListHasNext] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "unread" | "awaiting">("all");
   const [query, setQuery] = useState("");
@@ -197,18 +199,42 @@ export function ConversationsView() {
 
   const loadList = useCallback(async () => {
     try {
-      const params = new URLSearchParams({ filter });
+      const params = new URLSearchParams({ filter, page: "1", size: "50" });
       if (q) params.set("q", q);
       const res = await fetch(`/api/admin/whatsapp/conversations?${params}`, { cache: "no-store" });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || "Não foi possível carregar as conversas.");
-      setList(body.conversations);
+      // Atualização periódica só da 1ª página; páginas extras já carregadas ficam
+      setList((current) => {
+        if (!current || current.length <= 50) return body.conversations;
+        const fresh = new Map((body.conversations as Conversation[]).map((c) => [c.customerId, c]));
+        const merged = current.map((c) => fresh.get(c.customerId) ?? c);
+        const known = new Set(merged.map((c) => c.customerId));
+        return [...(body.conversations as Conversation[]).filter((c) => !known.has(c.customerId)), ...merged];
+      });
+      setListHasNext(Boolean(body.pagination?.hasNext));
       setListError(null);
     } catch (err) {
       setListError(err instanceof Error ? err.message : "Erro ao carregar as conversas.");
     }
   }, [filter, q]);
 
+  const loadMoreList = useCallback(async () => {
+    const next = listPage + 1;
+    const params = new URLSearchParams({ filter, page: String(next), size: "50" });
+    if (q) params.set("q", q);
+    const res = await fetch(`/api/admin/whatsapp/conversations?${params}`, { cache: "no-store" });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) return;
+    setList((current) => {
+      const known = new Set((current ?? []).map((c) => c.customerId));
+      return [...(current ?? []), ...(body.conversations as Conversation[]).filter((c) => !known.has(c.customerId))];
+    });
+    setListPage(next);
+    setListHasNext(Boolean(body.pagination?.hasNext));
+  }, [filter, q, listPage]);
+
+  useEffect(() => { setListPage(1); }, [filter, q]);
   useEffect(() => {
     void loadList();
     const t = window.setInterval(() => document.visibilityState === "visible" && void loadList(), 8000);
@@ -457,6 +483,11 @@ export function ConversationsView() {
                 </span>
               </button>
             ))
+          )}
+          {listHasNext && (
+            <button type="button" onClick={() => void loadMoreList()} className="w-full px-4 py-3 text-sm font-medium text-blue-700 hover:bg-slate-50">
+              Carregar mais conversas
+            </button>
           )}
         </div>
       </section>

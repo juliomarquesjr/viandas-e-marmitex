@@ -1,3 +1,4 @@
+import { fetchAllPages } from "@/lib/paginated-fetch";
 import { useState, useCallback } from "react";
 import { Customer, Order } from "../types";
 
@@ -37,9 +38,7 @@ export function useCustomerData(customerId: string) {
       const customerData = await customerResponse.json();
       setCustomer(customerData);
 
-      const ordersResponse = await fetch(`/api/orders?customerId=${customerId}&size=1000`);
-      if (!ordersResponse.ok) throw new Error("Failed to fetch orders");
-      const ordersData = await ordersResponse.json();
+      const ordersData = { data: await fetchAllPages<any>(`/api/orders?customerId=${customerId}`, 100) };
 
       const fichaPaymentsResponse = await fetch(`/api/ficha-payments?customerId=${customerId}`);
       if (!fichaPaymentsResponse.ok) throw new Error("Failed to fetch ficha payments");

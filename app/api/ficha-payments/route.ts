@@ -1,3 +1,5 @@
+import { requireStaff } from '@/lib/staff-session';
+import { paginationMeta, parsePagination } from '@/lib/pagination';
 import { authOptions } from '@/lib/auth';
 import { createFichaPaymentOrder } from '@/lib/ficha-payment';
 import prisma from '@/lib/prisma';
@@ -77,6 +79,8 @@ export async function POST(request: Request) {
 
 // GET - Obter saldo devedor do cliente
 export async function GET(request: Request) {
+  const auth = await requireStaff();
+  if ('error' in auth) return auth.error;
   try {
     const { searchParams } = new URL(request.url);
     const customerId = searchParams.get('customerId');
@@ -88,56 +92,61 @@ export async function GET(request: Request) {
       );
     }
 
-    // Obter todas as vendas pendentes do cliente (excluindo pagamentos de ficha)
-    const pendingOrders = await prisma.order.findMany({
-      where: {
-        customerId,
-        status: 'pending',
-        paymentMethod: {
-          not: 'ficha_payment'
-        }
-      },
-      select: {
-        id: true,
-        totalCents: true
-      }
-    });
+    const pagination = parsePagination(searchParams, { defaultSize: 50 });
+    if ('error' in pagination) {
+      return NextResponse.json({ error: pagination.error }, { status: 400 });
+    }
+    const pendingWhere = {
+      customerId,
+      status: 'pending',
+      paymentMethod: { not: 'ficha_payment' as const },
+    };
+    const paymentsWhere = { customerId, paymentMethod: 'ficha_payment' as const };
 
-    // Calcular o total das vendas pendentes
-    const totalPending = pendingOrders.reduce((sum, order) => sum + order.totalCents, 0);
+    // Totais agregados no banco; listas paginadas (front pede a próxima página)
+    const [pendingAgg, paymentsAgg, pendingOrders, fichaPayments, pendingTotal, paymentsTotal] =
+      await Promise.all([
+        prisma.order.aggregate({ where: pendingWhere, _sum: { totalCents: true } }),
+        prisma.order.aggregate({ where: paymentsWhere, _sum: { totalCents: true } }),
+        prisma.order.findMany({
+          where: pendingWhere,
+          skip: pagination.skip,
+          take: pagination.take,
+          orderBy: { createdAt: 'desc' },
+          select: { id: true, totalCents: true },
+        }),
+        prisma.order.findMany({
+          where: paymentsWhere,
+          skip: pagination.skip,
+          take: pagination.take,
+          select: {
+            id: true,
+            totalCents: true,
+            createdAt: true,
+            status: true,
+            paymentMethod: true,
+            cashReceivedCents: true,
+            changeCents: true,
+          },
+          orderBy: { createdAt: 'desc' },
+        }),
+        prisma.order.count({ where: pendingWhere }),
+        prisma.order.count({ where: paymentsWhere }),
+      ]);
 
-    // Obter todos os pagamentos de ficha do cliente
-    const fichaPayments = await prisma.order.findMany({
-      where: {
-        customerId,
-        paymentMethod: 'ficha_payment'
-      },
-      select: {
-        id: true,
-        totalCents: true,
-        createdAt: true,
-        status: true,
-        paymentMethod: true,
-        cashReceivedCents: true,
-        changeCents: true
-      },
-      orderBy: {
-        createdAt: 'desc'
-      }
-    });
-
-    // Calcular o total dos pagamentos
-    const totalPayments = fichaPayments.reduce((sum, payment) => sum + payment.totalCents, 0);
-
-    // Calcular o saldo devedor
-    const balanceCents = totalPending - totalPayments;
+    const totalPending = pendingAgg._sum.totalCents ?? 0;
+    const totalPayments = paymentsAgg._sum.totalCents ?? 0;
 
     return NextResponse.json({
-      balanceCents,
+      balanceCents: totalPending - totalPayments,
       pendingOrders,
       fichaPayments,
       totalPending,
-      totalPayments
+      totalPayments,
+      pagination: {
+        pendingOrders: paginationMeta(pagination.page, pagination.size, pendingTotal),
+        fichaPayments: paginationMeta(pagination.page, pagination.size, paymentsTotal),
+      },
     });
   } catch (error) {
     console.error('Error fetching customer balance:', error);

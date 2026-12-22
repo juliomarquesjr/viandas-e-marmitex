@@ -129,6 +129,7 @@ export async function listMenuSummaries(opts: {
   published?: boolean;
   before?: string;
   limit?: number;
+  offset?: number;
 }): Promise<MenuSummary[]> {
   const rows = await prisma.dailyMenu.findMany({
     where: {
@@ -140,7 +141,8 @@ export async function listMenuSummaries(opts: {
       },
     },
     orderBy: { date: 'desc' },
-    take: opts.limit ?? 120,
+    skip: opts.offset ?? 0,
+    take: Math.min(opts.limit ?? 120, 400),
     include: { sections: { orderBy: { position: 'asc' }, include: { items: { orderBy: { position: 'asc' }, select: { name: true, featured: true } } } } },
   });
   return rows.map((row) => summarizeMenu(row));

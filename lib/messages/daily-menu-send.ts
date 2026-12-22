@@ -27,6 +27,7 @@ export async function receivedToday(customerIds?: string[]): Promise<Map<string,
     where: { typeKey: DAILY_MENU, status: 'sent', createdAt: { gte: since }, ...(customerIds ? { customerId: { in: customerIds } } : { customerId: { not: null } }) },
     select: { customerId: true, createdAt: true },
     orderBy: { createdAt: 'desc' },
+    take: 5000,
   });
   const map = new Map<string, Date>();
   for (const r of rows) if (r.customerId && !map.has(r.customerId)) map.set(r.customerId, r.createdAt);
@@ -44,16 +45,20 @@ export async function menuSendOverview(): Promise<MenuSendOverview & { menuDto: 
 }
 
 /** Clientes ativos que podem receber: telefone marcado como WhatsApp. */
-export async function eligibleRecipients() {
-  const [active, withWhatsapp] = await Promise.all([
+export async function eligibleRecipients(skip = 0, take = 100) {
+  const where = { active: true, phoneIsWhatsapp: true, NOT: { phone: '' } };
+  const [active, withWhatsapp, totalWithWhatsapp] = await Promise.all([
     prisma.customer.count({ where: { active: true, NOT: { phone: '' } } }),
     prisma.customer.findMany({
-      where: { active: true, phoneIsWhatsapp: true, NOT: { phone: '' } },
+      where,
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
+      skip,
+      take: Math.min(100, Math.max(1, take)),
     }),
+    prisma.customer.count({ where }),
   ]);
-  return { active, withWhatsapp };
+  return { active, withWhatsapp, totalWithWhatsapp };
 }
 
 export async function previewMenuFor(customer: CustomerContact, menu: MenuDTO): Promise<string> {

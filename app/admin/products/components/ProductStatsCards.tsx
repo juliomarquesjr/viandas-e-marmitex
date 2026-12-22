@@ -9,11 +9,12 @@ type ProductLike = {
 };
 
 interface ProductStatsCardsProps {
-  products: ProductLike[];
+  products?: ProductLike[];
+  summary?: { total: number; active: number; inactive: number; lowStock: number } | null;
 }
 
-export function ProductStatsCards({ products }: ProductStatsCardsProps) {
-  const stats = {
+export function ProductStatsCards({ products = [], summary }: ProductStatsCardsProps) {
+  const stats = summary ?? {
     total: products.length,
     active: products.filter((p) => p.active).length,
     inactive: products.filter((p) => !p.active).length,

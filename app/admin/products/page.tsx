@@ -144,6 +144,8 @@ export default function AdminProductsPage() {
 
   // Estados de dados
   const [products, setProducts] = React.useState<Product[]>([]);
+  const [totalProducts, setTotalProducts] = React.useState(0);
+  const [productSummary, setProductSummary] = React.useState<any>(null);
   const [categories, setCategories] = React.useState<Category[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -228,13 +230,20 @@ export default function AdminProductsPage() {
       setLoading(true);
 
       // Carregar produtos
-      const productsResponse = await fetch("/api/products", {
+      const params = new URLSearchParams({
+        page: String(currentPage), size: String(itemsPerPage), summary: "1",
+        status: statusFilter, type: typeFilter, category: categoryFilter, sort: "name",
+      });
+      if (searchTerm.trim()) params.set("q", searchTerm.trim());
+      const productsResponse = await fetch(`/api/products?${params}`, {
         cache: "no-store",
         headers: { "Cache-Control": "no-cache" },
       });
       if (!productsResponse.ok) throw new Error("Falha ao carregar produtos");
       const productsResult = await productsResponse.json();
       setProducts(productsResult.data || []);
+      setTotalProducts(productsResult.pagination?.total ?? (productsResult.data || []).length);
+      setProductSummary(productsResult.summary ?? null);
 
       // Carregar categorias
       const categoriesResponse = await fetch("/api/categories");
@@ -249,8 +258,9 @@ export default function AdminProductsPage() {
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, [showToast, currentPage, itemsPerPage, searchTerm, statusFilter, typeFilter, categoryFilter]);
 
+  React.useEffect(() => { setCurrentPage(1); }, [searchTerm, statusFilter, typeFilter, categoryFilter]);
   React.useEffect(() => {
     loadData();
   }, [loadData]);
@@ -589,39 +599,14 @@ export default function AdminProductsPage() {
     },
   ];
 
-  // Filtrar e ordenar produtos
-  const filteredProducts = React.useMemo(() => {
-    const filtered = products.filter((product) => {
-      const matchesSearch =
-        !searchTerm ||
-        product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        product.barcode?.includes(searchTerm);
-      const matchesStatus =
-        statusFilter === "all" ||
-        (statusFilter === "active" && product.active) ||
-        (statusFilter === "inactive" && !product.active);
-      const matchesType =
-        typeFilter === "all" || product.productType === typeFilter;
-      const matchesCategory =
-        categoryFilter === "all" ||
-        (categoryFilter === "none" && !product.categoryId) ||
-        product.categoryId === categoryFilter;
-      return matchesSearch && matchesStatus && matchesType && matchesCategory;
-    });
-
-    // Ordenar alfabeticamente (A-Z)
-    return filtered.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-  }, [products, searchTerm, statusFilter, typeFilter, categoryFilter]);
+  const filteredProducts = products;
 
   const totalFilteredPages = Math.max(
     1,
-    Math.ceil(filteredProducts.length / itemsPerPage) || 1
+    Math.ceil(totalProducts / itemsPerPage) || 1
   );
 
-  const paginatedProducts = React.useMemo(() => {
-    const start = (currentPage - 1) * itemsPerPage;
-    return filteredProducts.slice(start, start + itemsPerPage);
-  }, [filteredProducts, currentPage, itemsPerPage]);
+  const paginatedProducts = filteredProducts;
 
   React.useEffect(() => {
     if (currentPage > totalFilteredPages) {
@@ -655,7 +640,7 @@ export default function AdminProductsPage() {
       ) : (
         <>
           {/* Estatísticas */}
-          <ProductStatsCards products={products} />
+          <ProductStatsCards summary={productSummary} />
 
           {/* Filtros */}
           <ProductFilterBar
@@ -670,8 +655,8 @@ export default function AdminProductsPage() {
             onCategoryChange={setCategoryFilter}
             viewMode={viewMode}
             onViewModeChange={handleViewModeChange}
-            totalCount={products.length}
-            filteredCount={filteredProducts.length}
+            totalCount={productSummary?.total ?? totalProducts}
+            filteredCount={totalProducts}
           />
 
           {/* Tabela / Mosaico */}
@@ -700,7 +685,7 @@ export default function AdminProductsPage() {
               pagination={{
                 page: currentPage,
                 pageSize: itemsPerPage,
-                total: filteredProducts.length,
+                total: totalProducts,
                 onPageChange: setCurrentPage,
                 onPageSizeChange: handleItemsPerPageChange,
               }}
@@ -717,7 +702,7 @@ export default function AdminProductsPage() {
               pagination={{
                 page: currentPage,
                 pageSize: itemsPerPage,
-                total: filteredProducts.length,
+                total: totalProducts,
                 onPageChange: setCurrentPage,
                 onPageSizeChange: handleItemsPerPageChange,
               }}

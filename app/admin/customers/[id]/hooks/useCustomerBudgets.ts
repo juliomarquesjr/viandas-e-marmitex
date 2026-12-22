@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
 import { SavedBudgetSummary } from "../types";
+import { fetchAllPages } from "@/lib/paginated-fetch";
 
 export function useCustomerBudgets(customerId: string) {
   const [budgets, setBudgets] = useState<SavedBudgetSummary[]>([]);
@@ -9,10 +10,7 @@ export function useCustomerBudgets(customerId: string) {
     if (!customerId) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/customers/${customerId}/budgets`);
-      if (!res.ok) throw new Error("Falha ao buscar orçamentos");
-      const data = await res.json();
-      setBudgets(data.data ?? []);
+      setBudgets(await fetchAllPages<SavedBudgetSummary>(`/api/customers/${customerId}/budgets`, 50));
     } catch {
       // silencioso - não é caminho crítico
     } finally {
