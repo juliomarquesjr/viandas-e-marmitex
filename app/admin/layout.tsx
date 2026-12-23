@@ -74,6 +74,9 @@ function MobileMenuButton({ onClick }: { onClick: () => void }) {
 function AdminShell({ children }: { children: React.ReactNode }) {
   const { data: session } = useSession() as { data: ExtendedSession | null };
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+  // Estável entre renderizações: o MobileSidebar fecha quando onClose muda, então uma função nova a
+  // cada render fecharia o menu no instante em que ele abre
+  const closeMobileMenu = React.useCallback(() => setMobileMenuOpen(false), []);
   const chrome = useAdminChrome();
   // O PDV é a tela toda desde o primeiro quadro (inclusive no HTML do servidor): sem isso a barra
   // lateral do admin aparece por um instante, até a página ligar o modo imersivo
@@ -92,7 +95,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
         {/* Mobile Sidebar */}
         <MobileSidebar
           open={mobileMenuOpen}
-          onClose={() => setMobileMenuOpen(false)}
+          onClose={closeMobileMenu}
           userRole={userRole}
         />
 
