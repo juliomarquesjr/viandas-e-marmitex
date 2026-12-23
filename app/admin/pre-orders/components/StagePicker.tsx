@@ -83,7 +83,7 @@ export function StagePicker({ stage, disabled, locked, onChange }: StagePickerPr
                 close();
               }
             }}
-            className="absolute left-0 top-full z-50 mt-1.5 w-56 overflow-hidden rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] py-1 shadow-dropdown"
+            className="absolute left-0 top-full z-50 mt-1.5 w-56 sm:left-auto sm:right-0 overflow-hidden rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] py-1 shadow-dropdown"
           >
             <p className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[color:var(--muted-foreground-strong)]">
               Mudar etapa
