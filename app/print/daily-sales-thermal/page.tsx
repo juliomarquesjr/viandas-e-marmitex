@@ -1,5 +1,7 @@
 "use client";
 
+import { fetchAllPages } from "@/lib/paginated-fetch";
+
 import { ThermalFooter } from '@/app/components/ThermalFooter';
 import { ReportLoading } from '@/app/components/ReportLoading';
 import { useSearchParams } from 'next/navigation';
@@ -63,12 +65,10 @@ function DailySalesThermalContent() {
         const params = new URLSearchParams({
           startDate: dateParam,
           endDate: dateParam,
-          size: '1000',
-          page: '1'
         });
 
         const [ordersResponse, configResponse] = await Promise.all([
-          fetch(`/api/orders?${params.toString()}`),
+          fetchAllPages<any>(`/api/orders?${params.toString()}`, 100).then((data) => ({ ok: true, json: async () => ({ data }) })),
           fetch('/api/config')
         ]);
 

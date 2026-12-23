@@ -26,7 +26,7 @@ export function ThermalTicket({ preOrder }: { preOrder: PreOrder }) {
       : null;
 
   return (
-    <div className="relative w-[326px] max-w-full bg-[#fffdf6] px-[22px] pb-4 pt-5 font-mono text-[12px] leading-[1.55] text-[#1c1917] shadow-[0_1px_0_rgba(0,0,0,0.06),0_18px_34px_-22px_rgba(28,25,23,0.75)] print:shadow-none">
+    <div className="relative w-full max-w-[326px] bg-[#fffdf6] px-5 pb-4 pt-5 font-mono text-[12px] leading-[1.55] text-[#1c1917] shadow-[0_1px_0_rgba(0,0,0,0.06),0_18px_34px_-22px_rgba(28,25,23,0.75)] print:shadow-none">
       <Serrilha position="top" />
       <Serrilha position="bottom" />
 
@@ -59,7 +59,7 @@ export function ThermalTicket({ preOrder }: { preOrder: PreOrder }) {
                 <span className="w-[52px] flex-none font-bold">
                   {weight !== null ? `${weight.toFixed(3).replace(".", ",")}kg` : `${item.quantity} un`}
                 </span>
-                <span className="min-w-0 flex-1 uppercase">{item.product.name}</span>
+                <span className="min-w-0 flex-1 break-words uppercase">{item.product.name}</span>
                 <span className="flex-none tabular-nums">
                   {formatAmount(item.priceCents * (weight !== null ? 1 : item.quantity))}
                 </span>
@@ -140,7 +140,7 @@ function Line({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-2.5">
       <span>{label}</span>
-      <span className="truncate tabular-nums">{value}</span>
+      <span className="min-w-0 truncate text-right tabular-nums">{value}</span>
     </div>
   );
 }

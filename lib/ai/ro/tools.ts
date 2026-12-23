@@ -56,7 +56,7 @@ export function limparCacheClientes() {
 
 async function todosClientes(db: Leitura): Promise<ClienteBase[]> {
   if (cacheClientes && Date.now() - cacheClientes.em < CACHE_MS) return cacheClientes.lista;
-  const lista = await db.customer.findMany({ select: { id: true, name: true, phone: true, email: true, doc: true, active: true, phoneIsWhatsapp: true }, orderBy: { name: 'asc' } });
+  const lista = await db.customer.findMany({ select: { id: true, name: true, phone: true, email: true, doc: true, active: true, phoneIsWhatsapp: true }, orderBy: { name: 'asc' }, take: 2000 });
   cacheClientes = { em: Date.now(), lista };
   return lista;
 }
@@ -717,7 +717,7 @@ export async function produtoBuscar(db: Leitura, args: Argumentos): Promise<Ferr
   const consulta = texto(args.consulta ?? args.nome);
   const digitadas = palavras(consulta);
   if (digitadas.length > 0 && digitadas.join('').length < 3) return { mensagem: 'Escreva pelo menos 3 letras do nome do produto.', blocos: [] };
-  const produtos = await db.product.findMany({ select: { id: true, name: true, priceCents: true, pricePerKgCents: true, stockEnabled: true, stock: true, active: true }, orderBy: { name: 'asc' } });
+  const produtos = await db.product.findMany({ select: { id: true, name: true, priceCents: true, pricePerKgCents: true, stockEnabled: true, stock: true, active: true }, orderBy: { name: 'asc' }, take: 1000 });
   const achados = digitadas.length
     ? produtos.filter((pr) => {
         const nome = normalizar(pr.name);

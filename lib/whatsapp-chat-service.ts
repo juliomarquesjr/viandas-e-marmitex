@@ -138,12 +138,14 @@ export interface ConversationItem {
 }
 
 /** Conversas (uma por cliente), da mais recente para a mais antiga. */
-export async function listConversations(opts: { q?: string; filter?: 'all' | 'unread' | 'awaiting' } = {}): Promise<ConversationItem[]> {
+export async function listConversations(
+  opts: { q?: string; filter?: 'all' | 'unread' | 'awaiting'; page?: number; size?: number } = {}
+): Promise<{ items: ConversationItem[]; total: number }> {
   const last = await prisma.$queryRaw<
     { customerId: string; body: string | null; type: string; fromMe: boolean; systemType: string | null; createdAt: Date }[]
   >`SELECT DISTINCT ON ("customerId") "customerId", "body", "type", "fromMe", "systemType", "createdAt"
     FROM "WhatsAppMessage" WHERE "customerId" IS NOT NULL ORDER BY "customerId", "createdAt" DESC`;
-  if (last.length === 0) return [];
+  if (last.length === 0) return { items: [], total: 0 };
   const ids = last.map((l) => l.customerId);
   const [customers, unread] = await Promise.all([
     prisma.customer.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, phone: true, imageUrl: true } }),
@@ -163,7 +165,7 @@ export async function listConversations(opts: { q?: string; filter?: 'all' | 'un
     }
   }
 
-  return last
+  const all = last
     .filter((l) => byId.has(l.customerId))
     .map<ConversationItem>((l) => {
       const c = byId.get(l.customerId)!;
@@ -181,8 +183,11 @@ export async function listConversations(opts: { q?: string; filter?: 'all' | 'un
       };
     })
     .filter((c) => (!matches || matches.has(c.customerId)) && (opts.filter === 'unread' ? c.unread > 0 : opts.filter === 'awaiting' ? !c.lastFromMe : true))
-    .sort((a, b) => b.lastAt.localeCompare(a.lastAt))
-    .slice(0, 200);
+    .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+  // Página pedida pelo front (teto aplicado na rota); total para hasNext
+  const page = Math.max(1, opts.page ?? 1);
+  const size = Math.min(Math.max(1, opts.size ?? 50), 100);
+  return { items: all.slice((page - 1) * size, page * size), total: all.length };
 }
 
 export async function unreadTotal(): Promise<number> {

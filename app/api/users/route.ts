@@ -1,16 +1,27 @@
+import { requireAdmin, requireStaff } from '@/lib/staff-session';
+import { paginationMeta, parsePagination } from '@/lib/pagination';
 import prisma from '@/lib/prisma';
 import bcrypt from "bcryptjs";
 import { del } from '@vercel/blob';
 import { NextResponse } from 'next/server';
 
+
+// Nunca expor hash de senha nem descritor facial nas respostas.
+const USER_SELECT = {
+  id: true, name: true, email: true, role: true, active: true,
+  imageUrl: true, facialImageUrl: true, createdAt: true, updatedAt: true,
+} as const;
+
 export async function GET(request: Request) {
+  const auth = await requireStaff();
+  if ('error' in auth) return auth.error;
   try {
     const { searchParams } = new URL(request.url);
     const q = searchParams.get('q') || '';
-    const pageParam = searchParams.get('page');
-    const sizeParam = searchParams.get('size');
-    const page = pageParam ? parseInt(pageParam) : null;
-    const size = sizeParam ? parseInt(sizeParam) : null;
+    const pagination = parsePagination(searchParams, { defaultSize: 50 });
+    if ('error' in pagination) {
+      return NextResponse.json({ error: pagination.error }, { status: 400 });
+    }
     const role = searchParams.get('role') || 'all';
     const status = searchParams.get('status') || 'all';
     
@@ -34,16 +45,13 @@ export async function GET(request: Request) {
       where.active = status === 'active';
     }
     
-    const shouldPaginate = page !== null && size !== null;
-
     const [users, total] = await Promise.all([
       prisma.user.findMany({
         where,
-        ...(shouldPaginate && {
-          skip: (page - 1) * size,
-          take: size,
-        }),
-        orderBy: { createdAt: 'desc' }
+        skip: pagination.skip,
+        take: pagination.take,
+        orderBy: { createdAt: 'desc' },
+        select: USER_SELECT,
       }),
       prisma.user.count({ where })
     ]);
@@ -55,14 +63,20 @@ export async function GET(request: Request) {
         createdAt: user.createdAt.toISOString(),
         updatedAt: user.updatedAt.toISOString()
       })),
-      ...(shouldPaginate && {
-        pagination: {
-          page,
-          size,
-          total,
-          pages: Math.ceil(total / size)
-        }
-      })
+      pagination: paginationMeta(pagination.page, pagination.size, total),
+      ...(searchParams.get('summary') === '1'
+        ? {
+            summary: await (async () => {
+              const [totalAll, active, admins, withFacial] = await Promise.all([
+                prisma.user.count(),
+                prisma.user.count({ where: { active: true } }),
+                prisma.user.count({ where: { role: 'admin' } }),
+                prisma.user.count({ where: { facialImageUrl: { not: null } } }),
+              ]);
+              return { total: totalAll, active, inactive: totalAll - active, admins, withFacial };
+            })(),
+          }
+        : {}),
     });
   } catch (error) {
     console.error('Error fetching users:', error);
@@ -74,6 +88,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireAdmin();
+  if ('error' in auth) return auth.error;
   try {
     const body = await request.json();
     
@@ -112,7 +128,8 @@ export async function POST(request: Request) {
         imageUrl: body.imageUrl || null,
         facialImageUrl: body.facialImageUrl || undefined,
         facialDescriptor: body.facialDescriptor || undefined
-      }
+      },
+      select: USER_SELECT,
     });
     
     return NextResponse.json({
@@ -131,6 +148,8 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  const auth = await requireStaff();
+  if ('error' in auth) return auth.error;
   try {
     const body = await request.json();
     const { id, password, ...data } = body;
@@ -140,6 +159,15 @@ export async function PUT(request: Request) {
         { error: 'User ID is required' },
         { status: 400 }
       );
+    }
+
+    // PDV só edita o próprio perfil e não muda o próprio cargo/status.
+    if (auth.staff.role !== 'admin') {
+      if (id !== auth.staff.userId) {
+        return NextResponse.json({ error: 'Sem permissão' }, { status: 403 });
+      }
+      delete data.role;
+      delete data.status;
     }
     
     // Buscar usuário existente
@@ -225,7 +253,8 @@ export async function PUT(request: Request) {
     
     const user = await prisma.user.update({
       where: { id },
-      data: updateData
+      data: updateData,
+      select: USER_SELECT,
     });
     
     return NextResponse.json({
@@ -244,6 +273,8 @@ export async function PUT(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const auth = await requireAdmin();
+  if ('error' in auth) return auth.error;
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');

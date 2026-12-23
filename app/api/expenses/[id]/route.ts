@@ -1,3 +1,4 @@
+import { requireStaff } from '@/lib/staff-session';
 import { authOptions } from '@/lib/auth';
 import prisma from '@/lib/prisma';
 import { getServerSession } from 'next-auth';
@@ -7,6 +8,8 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireStaff();
+  if ('error' in auth) return auth.error;
   try {
     const { id } = await params;
 

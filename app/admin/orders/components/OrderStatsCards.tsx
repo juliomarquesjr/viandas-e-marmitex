@@ -8,8 +8,18 @@ type OrderLike = {
   customer: { id: string } | null;
 };
 
+export interface OrderSummary {
+  orders: number;
+  totalCents: number;
+  avulsas: { orders: number; totalCents: number };
+  ficha: { orders: number; totalCents: number };
+  other: { orders: number; totalCents: number };
+}
+
 interface OrderStatsCardsProps {
-  orders: OrderLike[];
+  orders?: OrderLike[];
+  /** Resumo agregado no servidor; quando presente, não soma a página. */
+  summary?: OrderSummary | null;
 }
 
 const formatCurrency = (cents: number) =>
@@ -18,16 +28,11 @@ const formatCurrency = (cents: number) =>
     currency: "BRL",
   }).format(cents / 100);
 
-export function OrderStatsCards({ orders }: OrderStatsCardsProps) {
-  const totalSalesValue = orders.reduce((sum, order) => sum + order.totalCents, 0);
-  const avulsasOrders = orders.filter((order) => order.customer === null);
-  const avulsasValue = avulsasOrders.reduce((sum, order) => sum + order.totalCents, 0);
-  const fichaOrders = orders.filter((order) => order.paymentMethod === "invoice");
-  const fichaValue = fichaOrders.reduce((sum, order) => sum + order.totalCents, 0);
-  const otherOrders = orders.filter(
-    (order) => order.customer !== null && order.paymentMethod !== "invoice"
-  );
-  const otherValue = otherOrders.reduce((sum, order) => sum + order.totalCents, 0);
+export function OrderStatsCards({ orders = [], summary }: OrderStatsCardsProps) {
+  const totalSalesValue = summary?.totalCents ?? orders.reduce((sum, order) => sum + order.totalCents, 0);
+  const avulsasValue = summary?.avulsas.totalCents ?? orders.filter((o) => o.customer === null).reduce((sum, o) => sum + o.totalCents, 0);
+  const fichaValue = summary?.ficha.totalCents ?? orders.filter((o) => o.paymentMethod === "invoice").reduce((sum, o) => sum + o.totalCents, 0);
+  const otherValue = summary?.other.totalCents ?? orders.filter((o) => o.customer !== null && o.paymentMethod !== "invoice").reduce((sum, o) => sum + o.totalCents, 0);
 
   const stats = [
     {

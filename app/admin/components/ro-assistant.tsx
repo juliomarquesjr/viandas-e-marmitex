@@ -637,7 +637,7 @@ function RoPainel({ raised = false, semBotaoFlutuante = false, defaultOpen = fal
           type="button"
           onClick={abrir}
           aria-label="Abrir a RO, assistente do sistema"
-          className={`fixed right-6 z-[90] ${raised ? "bottom-52 lg:bottom-24" : "bottom-6"} flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary/70 text-white shadow-xl shadow-primary/40 transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}
+          className={`fixed right-6 z-[90] ${raised ? "bottom-52 lg:bottom-32" : "bottom-6"} flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary/70 text-white shadow-xl shadow-primary/40 transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}
           whileTap={{ scale: 0.92 }}
         >
           <ChefHat className="h-6 w-6" aria-hidden="true" />

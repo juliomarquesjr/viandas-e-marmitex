@@ -1,5 +1,7 @@
 "use client";
 
+import { fetchAllPages } from "@/lib/paginated-fetch";
+
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { ExpenseWithRelations } from '@/lib/types';
@@ -44,19 +46,16 @@ function ExpensesReportA4Content() {
             supplierTypeId: supplierId.trim(),
             startDate,
             endDate,
-            limit: '10000', // Limite alto para pegar todas as despesas
           });
           if (paymentMethodFilterIds.length > 0) {
             params.set('paymentMethodIds', paymentMethodFilterIds.join(','));
           }
 
-          const response = await fetch(`/api/expenses?${params.toString()}`);
-          if (!response.ok) {
-            throw new Error('Falha ao carregar despesas');
-          }
-
-          const data = await response.json();
-          allExpenses.push(...data.expenses);
+          const expenses = await fetchAllPages<ExpenseWithRelations>(
+            `/api/expenses?${params.toString()}`,
+            100,
+          );
+          allExpenses.push(...expenses);
         }
 
         // Remover duplicatas (caso haja) e ordenar por data
@@ -73,9 +72,8 @@ function ExpensesReportA4Content() {
         setExpenses(uniqueExpenses);
 
         if (paymentMethodFilterIds.length > 0) {
-          const pmRes = await fetch('/api/expense-payment-methods');
-          if (pmRes.ok) {
-            const methods = await pmRes.json();
+          const methods = await fetchAllPages<{ id: string; name: string }>('/api/expense-payment-methods', 200).catch(() => []);
+          if (methods.length > 0) {
             const names = paymentMethodFilterIds
               .map((id) => methods.find((m: { id: string; name: string }) => m.id === id)?.name)
               .filter(Boolean) as string[];

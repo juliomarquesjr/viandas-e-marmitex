@@ -1,5 +1,7 @@
 "use client";
 
+import { fetchAllPages } from "@/lib/paginated-fetch";
+
 import {
   ExpenseFormData,
   ExpensePaymentMethod,
@@ -178,44 +180,33 @@ export function useExpenses(): ExpensesState {
         paymentMethodId: filters.paymentMethodId === "all" ? "" : filters.paymentMethodId,
       };
 
-      let limit = pagination.limit;
-      let page = pagination.page;
-
       if (viewMode === "calendar") {
         const year = currentMonth.getFullYear();
         const month = currentMonth.getMonth();
         normalized.startDate = localDateString(new Date(year, month, 1));
         normalized.endDate = localDateString(new Date(year, month + 1, 0));
-        limit = 1000;
-      } else {
-        limit = 10000;
-        page = 1;
       }
 
-      const params = new URLSearchParams({
-        page: page.toString(),
-        limit: limit.toString(),
-        ...Object.fromEntries(Object.entries(normalized).filter(([_, v]) => v !== "")),
-      });
-
-      const response = await fetch(`/api/expenses?${params}`);
-      if (!response.ok) throw new Error("Failed to fetch expenses");
-      const data = await response.json();
+      const params = new URLSearchParams(
+        Object.fromEntries(Object.entries(normalized).filter(([_, v]) => v !== "")),
+      );
+      // Página a página (teto do servidor: 100), nunca limit gigante.
+      const expenses = await fetchAllPages<ExpenseWithRelations>(`/api/expenses?${params}`, 100);
 
       if (viewMode === "list") {
-        setAllExpensesForGrouping(data.expenses);
-        setAllExpenses(data.expenses);
+        setAllExpensesForGrouping(expenses);
+        setAllExpenses(expenses);
         setCurrentMonthIndex(0);
-        const grouped = groupExpensesByMonth(data.expenses);
+        const grouped = groupExpensesByMonth(expenses);
         setExpenses(grouped.length > 0 ? grouped[0][1] : []);
         setPagination((prev) => ({
           ...prev,
-          total: data.expenses.length,
+          total: expenses.length,
           totalPages: grouped.length,
         }));
       } else {
-        setExpenses(data.expenses);
-        setPagination(data.pagination);
+        setExpenses(expenses);
+        setPagination((prev) => ({ ...prev, total: expenses.length, totalPages: 1 }));
       }
     } catch (error) {
       console.error("Error loading expenses:", error);
@@ -223,18 +214,18 @@ export function useExpenses(): ExpensesState {
     } finally {
       setLoading(false);
     }
-  }, [filters, viewMode, currentMonth, pagination.limit, pagination.page]);
+  }, [filters, viewMode, currentMonth]);
 
   const loadTypes = useCallback(async () => {
     try {
-      const [typesRes, supplierRes, paymentRes] = await Promise.all([
-        fetch("/api/expense-types"),
-        fetch("/api/supplier-types"),
-        fetch("/api/expense-payment-methods"),
+      const [types, suppliers, payments] = await Promise.all([
+        fetchAllPages<ExpenseType>("/api/expense-types", 200),
+        fetchAllPages<SupplierType>("/api/supplier-types", 200),
+        fetchAllPages<ExpensePaymentMethod>("/api/expense-payment-methods", 200),
       ]);
-      if (typesRes.ok) setExpenseTypes(await typesRes.json());
-      if (supplierRes.ok) setSupplierTypes(await supplierRes.json());
-      if (paymentRes.ok) setPaymentMethods(await paymentRes.json());
+      setExpenseTypes(types);
+      setSupplierTypes(suppliers);
+      setPaymentMethods(payments);
     } catch (error) {
       console.error("Error loading types:", error);
       showToast("Erro ao carregar tipos", "error");

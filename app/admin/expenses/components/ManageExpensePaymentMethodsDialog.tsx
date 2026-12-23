@@ -1,5 +1,7 @@
 "use client";
 
+import { fetchAllPages } from "@/lib/paginated-fetch";
+
 import { useToast } from "@/app/components/Toast";
 import { Button } from "@/app/components/ui/button";
 import {
@@ -36,9 +38,7 @@ export function ManageExpensePaymentMethodsDialog({ isOpen, onClose, onChanged }
   const load = async () => {
     try {
       setLoading(true);
-      const res = await fetch("/api/expense-payment-methods");
-      if (!res.ok) throw new Error();
-      setItems(await res.json());
+      setItems(await fetchAllPages("/api/expense-payment-methods", 200));
     } catch {
       showToast("Erro ao carregar métodos de pagamento", "error");
     } finally {

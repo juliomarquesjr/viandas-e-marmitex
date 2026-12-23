@@ -1,3 +1,4 @@
+import { requireAdmin } from '@/lib/staff-session';
 import { authOptions } from '@/lib/auth';
 import { endOfDaySP, startOfDaySP } from '@/lib/date-range';
 import prisma from '@/lib/prisma';
@@ -6,13 +7,8 @@ import { NextResponse } from 'next/server';
 
 export async function GET(request: Request) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
+    const auth = await requireAdmin();
+    if ('error' in auth) return auth.error;
 
     const { searchParams } = new URL(request.url);
     const startDate = searchParams.get('startDate');

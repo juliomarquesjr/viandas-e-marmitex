@@ -57,7 +57,7 @@ export function useBarcodeScanner({
       const fetchCustomerByBarcode = async () => {
         try {
           const response = await fetch(
-            `/api/customers?q=${encodeURIComponent(trimmedQuery)}`
+            `/api/customers?q=${encodeURIComponent(trimmedQuery)}&page=1&size=100`
           );
           if (!response.ok) throw new Error("Failed to fetch customer");
           const result = await response.json();

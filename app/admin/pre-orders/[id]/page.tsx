@@ -1,5 +1,7 @@
 "use client";
 
+import { fetchAllPages } from "@/lib/paginated-fetch";
+
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
@@ -61,13 +63,10 @@ export default function PreOrderFormPage({ params }: { params: Promise<{ id?: st
     const loadData = async () => {
       try {
         // Carregar clientes
-        const customersResponse = await fetch("/api/customers");
-        const customersData = await customersResponse.json();
-        setCustomers(customersData.data || []);
+        setCustomers(await fetchAllPages("/api/customers?status=active", 100));
 
         // Carregar produtos ativos (apenas com valor unitário)
-        const productsResponse = await fetch("/api/products?status=active");
-        const productsData = await productsResponse.json();
+        const productsData = { data: await fetchAllPages<Product>("/api/products?status=active", 100) };
         // Filtrar apenas produtos ativos com valor unitário (excluir produtos por peso e desabilitados)
         const unitPriceProducts = (productsData.data || []).filter((product: Product) => {
           // Excluir produtos desabilitados

@@ -3,6 +3,7 @@ import prisma from '@/lib/prisma';
 import { getCustomerSession } from '@/lib/customer-auth';
 import { parseCustomerDateRange } from '@/lib/customer-date-range';
 import { isOrderExpired } from '@/lib/ordering';
+import { paginationMeta, parsePagination } from '@/lib/pagination';
 
 // GET - Pré-pedidos do cliente autenticado
 export async function GET(request: Request) {
@@ -19,8 +20,16 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Período inválido' }, { status: 400 });
     }
 
-    const preOrders = await prisma.preOrder.findMany({
-      where: { customerId: session.user.customerId, ...(range ? { createdAt: range } : {}) },
+    const pagination = parsePagination(searchParams, { defaultSize: 50 });
+    if ('error' in pagination) {
+      return NextResponse.json({ error: pagination.error }, { status: 400 });
+    }
+    const where = { customerId: session.user.customerId, ...(range ? { createdAt: range } : {}) };
+    const [preOrders, total] = await Promise.all([
+      prisma.preOrder.findMany({
+      where,
+      skip: pagination.skip,
+      take: pagination.take,
       orderBy: { createdAt: 'desc' },
       select: {
         id: true,
@@ -47,7 +56,9 @@ export async function GET(request: Request) {
           },
         },
       },
-    });
+      }),
+      prisma.preOrder.count({ where }),
+    ]);
 
     const now = new Date();
     const data = preOrders.map(({ deliveryPersonId, ...preOrder }) => ({
@@ -57,7 +68,7 @@ export async function GET(request: Request) {
       expired: preOrder.source === 'online' && preOrder.approval === 'awaiting' && isOrderExpired(preOrder.createdAt, now),
     }));
 
-    return NextResponse.json({ data, total: data.length });
+    return NextResponse.json({ data, total, pagination: paginationMeta(pagination.page, pagination.size, total) });
   } catch (error) {
     console.error('Error fetching customer pre-orders:', error);
     return NextResponse.json({ error: 'Erro ao buscar pré-pedidos' }, { status: 500 });

@@ -135,7 +135,12 @@ function AdminShell({ children }: { children: React.ReactNode }) {
         </div>
 
         {/* RO Assistant — o botão flutuante sai da frente quando a tela toda é a área de trabalho (PDV, modo imersivo); a gaveta continua disponível pelo botão do cabeçalho */}
-        {userRole === "admin" && <RoAssistant semBotaoFlutuante={immersive} raised={pathname.startsWith("/admin/whatsapp/conversas")} />}
+        {userRole === "admin" && (
+          <RoAssistant
+            semBotaoFlutuante={immersive || pathname === "/admin" || pathname.startsWith("/admin/pre-orders")}
+            raised={pathname === "/admin" || pathname.startsWith("/admin/whatsapp/conversas")}
+          />
+        )}
     </NotificationsProvider>
   );
 }

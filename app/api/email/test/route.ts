@@ -1,3 +1,4 @@
+import { requireAdmin } from '@/lib/staff-session';
 import { authOptions } from '@/lib/auth';
 import { emailService } from '@/lib/email';
 import prisma from '@/lib/prisma';
@@ -8,10 +9,8 @@ import { NextRequest, NextResponse } from 'next/server';
 export async function POST(request: NextRequest) {
   try {
     // Verificar autenticação
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
-    }
+    const auth = await requireAdmin();
+    if ('error' in auth) return auth.error;
 
     const body = await request.json();
     const { testEmail } = body;

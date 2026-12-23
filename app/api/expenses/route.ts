@@ -1,5 +1,8 @@
+import { requireStaff } from '@/lib/staff-session';
+import { paginationMeta, parsePagination } from '@/lib/pagination';
 import { authOptions } from '@/lib/auth';
 import prisma from '@/lib/prisma';
+import { Prisma } from '@/lib/generated/prisma';
 import { getServerSession } from 'next-auth';
 import { NextResponse } from 'next/server';
 
@@ -15,10 +18,15 @@ function parsePaymentMethodIdsParam(raw: string | null): string[] {
 }
 
 export async function GET(request: Request) {
+  const auth = await requireStaff();
+  if ('error' in auth) return auth.error;
   try {
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get('page') || '1');
-    const limit = parseInt(searchParams.get('limit') || '50');
+    const pagination = parsePagination(searchParams, { defaultSize: 50 });
+    if ('error' in pagination) {
+      return NextResponse.json({ error: pagination.error }, { status: 400 });
+    }
+    const { page, size: limit } = pagination;
     const startDate = searchParams.get('startDate');
     const endDate = searchParams.get('endDate');
     const typeId = searchParams.get('typeId');
@@ -72,59 +80,48 @@ export async function GET(request: Request) {
       where.nfChaveAcesso = nfChaveAcesso;
     }
 
-    const skip = (page - 1) * limit;
+    const skip = pagination.skip;
 
     // Se temos filtro de data, usar query raw para comparar apenas a parte da data
     // Isso evita problemas de timezone comparando apenas a data, não o horário (como no relatório de lucros)
     if (startDate || endDate) {
-      // Construir condições WHERE dinamicamente
-      const conditions: string[] = [];
+      // Condições parametrizadas (Prisma.sql): nenhum valor do usuário entra
+      // concatenado no SQL.
+      const conditions: Prisma.Sql[] = [];
 
-      // Usar CAST para garantir comparação apenas da parte da data
-      if (startDate && endDate) {
-        conditions.push(`CAST(e.date AS DATE) >= CAST('${startDate}' AS DATE) AND CAST(e.date AS DATE) <= CAST('${endDate}' AS DATE)`);
-      } else if (startDate) {
-        conditions.push(`CAST(e.date AS DATE) >= CAST('${startDate}' AS DATE)`);
-      } else if (endDate) {
-        conditions.push(`CAST(e.date AS DATE) <= CAST('${endDate}' AS DATE)`);
+      if (startDate) {
+        conditions.push(Prisma.sql`CAST(e.date AS DATE) >= CAST(${startDate} AS DATE)`);
       }
-
+      if (endDate) {
+        conditions.push(Prisma.sql`CAST(e.date AS DATE) <= CAST(${endDate} AS DATE)`);
+      }
       if (typeId) {
-        conditions.push(`e."typeId" = '${typeId}'`);
+        conditions.push(Prisma.sql`e."typeId" = ${typeId}`);
       }
-
       if (supplierTypeId) {
-        conditions.push(`e."supplierTypeId" = '${supplierTypeId}'`);
+        conditions.push(Prisma.sql`e."supplierTypeId" = ${supplierTypeId}`);
       }
-
       if (paymentMethodIds.length > 0) {
-        const list = paymentMethodIds
-          .map((id) => `'${id.replace(/'/g, "''")}'`)
-          .join(', ');
-        conditions.push(`e."paymentMethodId" IN (${list})`);
-      } else if (
-        paymentMethodId &&
-        PAYMENT_METHOD_ID_UUID_RE.test(paymentMethodId)
-      ) {
-        conditions.push(
-          `e."paymentMethodId" = '${paymentMethodId.replace(/'/g, "''")}'`
-        );
+        conditions.push(Prisma.sql`e."paymentMethodId" IN (${Prisma.join(paymentMethodIds)})`);
+      } else if (paymentMethodId && PAYMENT_METHOD_ID_UUID_RE.test(paymentMethodId)) {
+        conditions.push(Prisma.sql`e."paymentMethodId" = ${paymentMethodId}`);
       }
-
       if (nfChaveAcesso) {
-        conditions.push(`e."nfChaveAcesso" = '${nfChaveAcesso}'`);
+        conditions.push(Prisma.sql`e."nfChaveAcesso" = ${nfChaveAcesso}`);
       }
 
-      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+      const whereClause = conditions.length > 0
+        ? Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}`
+        : Prisma.empty;
 
       // Buscar total
-      const totalResult = await prisma.$queryRawUnsafe<[{ count: bigint }]>(
-        `SELECT COUNT(*)::int as count FROM "Expense" e ${whereClause}`
+      const totalResult = await prisma.$queryRaw<[{ count: bigint }]>(
+        Prisma.sql`SELECT COUNT(*)::int as count FROM "Expense" e ${whereClause}`
       );
 
       // Buscar despesas
-      const expensesRaw = await prisma.$queryRawUnsafe<any[]>(
-        `SELECT e.*, 
+      const expensesRaw = await prisma.$queryRaw<any[]>(
+        Prisma.sql`SELECT e.*,
          json_build_object('id', et.id, 'name', et.name) as type,
          json_build_object('id', st.id, 'name', st.name) as "supplierType",
          CASE WHEN e."paymentMethodId" IS NOT NULL THEN
@@ -162,9 +159,8 @@ export async function GET(request: Request) {
       return NextResponse.json({
         expenses,
         pagination: {
-          page,
+          ...paginationMeta(page, limit, total),
           limit,
-          total,
           totalPages: Math.ceil(total / limit)
         }
       });
@@ -203,9 +199,8 @@ export async function GET(request: Request) {
     return NextResponse.json({
       expenses,
       pagination: {
-        page,
+        ...paginationMeta(page, limit, total),
         limit,
-        total,
         totalPages: Math.ceil(total / limit)
       }
     });

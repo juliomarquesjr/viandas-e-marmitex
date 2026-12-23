@@ -1,5 +1,7 @@
 "use client";
 
+import { fetchAllPages } from "@/lib/paginated-fetch";
+
 import { Check, Loader2, Minus, Package, Plus, Save, Search, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useToast } from "./Toast";
@@ -58,23 +60,15 @@ export function CustomerPresetModal({
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [presetsRes, productsRes] = await Promise.all([
-        fetch(`/api/customers/${customerId}/presets`),
-        fetch("/api/products?active=true", { cache: "no-store", headers: { "Cache-Control": "no-cache" } }),
+      const [presets, products] = await Promise.all([
+        fetchAllPages<CustomerPreset>(`/api/customers/${customerId}/presets`, 200),
+        fetchAllPages<any>("/api/products?status=active", 100),
       ]);
 
       const initialQty = new Map<string, number>();
+      presets.forEach((p) => initialQty.set(p.productId, p.quantity));
 
-      if (presetsRes.ok) {
-        const result = await presetsRes.json();
-        const presets: CustomerPreset[] = result.data || [];
-        presets.forEach((p) => initialQty.set(p.productId, p.quantity));
-      }
-
-      if (productsRes.ok) {
-        const result = await productsRes.json();
-        setAvailableProducts(result.data || []);
-      }
+      setAvailableProducts(products);
 
       setProductQty(initialQty);
     } catch (error) {

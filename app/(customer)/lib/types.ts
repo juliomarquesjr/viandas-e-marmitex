@@ -90,6 +90,14 @@ export interface PreOrder {
 export interface PreOrdersResponse {
   data: PreOrder[];
   total: number;
+  pagination?: {
+    page: number;
+    size: number;
+    total: number;
+    pages: number;
+    hasNext: boolean;
+    hasPrevious: boolean;
+  };
 }
 
 export interface CustomerAddress {
