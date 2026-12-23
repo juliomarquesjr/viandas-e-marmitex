@@ -26,7 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useAdminChrome, useImmersiveLayout } from "@/app/admin/components/layout/AdminChromeProvider";
+import { useAdminChrome, useFullBleedLayout } from "@/app/admin/components/layout/AdminChromeProvider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DayRail, type StageTally } from "./components/DayRail";
 import { OrderDesk } from "./components/OrderDesk";
@@ -170,11 +170,11 @@ function emptyTally(): StageTally {
 export default function AdminPreOrdersPage() {
   const { showToast } = useToast();
   const router = useRouter();
-  const { toggleImmersive, exitImmersive } = useAdminChrome();
+  const { immersive, toggleImmersive, exitImmersive } = useAdminChrome();
 
-  // Layout aprovado pelo Julio (opção 2): tela operacional inteira, sem barra
-  // lateral nem cabeçalho do admin, com a comanda fixa na terceira coluna.
-  useImmersiveLayout();
+  // A tela ocupa toda a área e cuida do próprio espaçamento, mas o menu lateral e
+  // o cabeçalho do admin continuam visíveis: só o botão "Tela cheia" os esconde.
+  useFullBleedLayout();
 
   const [preOrders, setPreOrders] = useState<PreOrder[]>([]);
   const [total, setTotal] = useState(0);
@@ -182,7 +182,6 @@ export default function AdminPreOrdersPage() {
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [staleError, setStaleError] = useState<string | null>(null);
   const [lastLoadedAt, setLastLoadedAt] = useState<Date | null>(null);
@@ -240,44 +239,55 @@ export default function AdminPreOrdersPage() {
     }
   }, []);
 
-  // O botão de tela cheia reflete a tela cheia do navegador; a tela já é
-  // operacional inteira sem ele (useImmersiveLayout acima).
-  useEffect(() => {
-    const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
-    document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
-  }, []);
-
   // ---------------------------------------------------------------------------
   // Carregamento
   // ---------------------------------------------------------------------------
 
+  // Quantas páginas o operador já abriu. Vai por ref para a recarga silenciosa
+  // enxergar o valor atual sem virar dependência (e recarregar a cada "ver mais").
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const loadSeqRef = useRef(0);
+
   const loadPreOrders = useCallback(
     async (options: { silent?: boolean } = {}) => {
       if (!options.silent) setLoading(true);
+      const seq = ++loadSeqRef.current;
 
       try {
-        const response = await fetch(
-          `/api/pre-orders?${rangeParams(range, 1, search, stageFilter, showCancelled)}`,
+        // A recarga silenciosa (tempo real/ação) busca de novo todas as páginas já
+        // abertas e troca a lista inteira. Reaproveitar o que estava na tela
+        // deixaria nela o pedido que acabou de virar venda ou mudar de etapa.
+        const pageCount = options.silent ? pageRef.current : 1;
+        const results = await Promise.all(
+          Array.from({ length: pageCount }, async (_, index) => {
+            const response = await fetch(
+              `/api/pre-orders?${rangeParams(range, index + 1, search, stageFilter, showCancelled)}`,
+            );
+            if (!response.ok) throw new Error("Não foi possível carregar os pré-pedidos.");
+            return response.json();
+          }),
         );
-        if (!response.ok) throw new Error("Não foi possível carregar os pré-pedidos.");
+        // Um pedido novo entre uma página e outra pode repetir o último da anterior.
+        const byId = new Map<string, PreOrder>();
+        for (const result of results) {
+          for (const preOrder of (result.data ?? []) as PreOrder[]) byId.set(preOrder.id, preOrder);
+        }
+        const loaded = [...byId.values()];
+        // Resposta atrasada não desfaz o que uma recarga mais nova já mostrou.
+        if (seq !== loadSeqRef.current) return loaded;
 
-        const result = await response.json();
-        const firstPage = (result.data ?? []) as PreOrder[];
-        // Recarga silenciosa (tempo real/ação) preserva as páginas extras já
-        // pedidas, sem duplicar e sem perder a seleção do operador.
-        setPreOrders((current) => {
-          if (!options.silent || current.length <= firstPage.length) return firstPage;
-          const freshIds = new Set(firstPage.map((preOrder) => preOrder.id));
-          return [...firstPage, ...current.filter((preOrder) => !freshIds.has(preOrder.id))];
-        });
-        setTotal(result.pagination?.total ?? firstPage.length);
-        setSummary(result.summary ?? null);
-        setPage(1);
-        setHasNext(Boolean(result.pagination?.hasNext));
+        const [first] = results;
+        const last = results[results.length - 1];
+        setPreOrders(loaded);
+        setTotal(first.pagination?.total ?? loaded.length);
+        setSummary(first.summary ?? null);
+        // A lista pode ter encolhido: não aponta para uma página que sumiu.
+        setPage(Math.max(1, Math.min(pageCount, last.pagination?.pages ?? 1)));
+        setHasNext(Boolean(last.pagination?.hasNext));
         setLastLoadedAt(new Date());
         setStaleError(null);
-        return firstPage;
+        return loaded;
       } catch (error) {
         // A lista não some: numa cozinha, dado velho é melhor que tela vazia.
         setStaleError(error instanceof Error ? error.message : "Falha ao carregar.");
@@ -495,7 +505,7 @@ export default function AdminPreOrdersPage() {
 
       // Rede de segurança: se o navegador recusar a tela cheia, o Esc do
       // próprio navegador não dispara e o Esc daqui é a única saída.
-      if (event.key === "Escape" && document.fullscreenElement) {
+      if (event.key === "Escape" && immersive) {
         event.preventDefault();
         exitImmersive();
         return;
@@ -513,7 +523,7 @@ export default function AdminPreOrdersPage() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [ordered, selectedId, receivingOrder, exitImmersive]);
+  }, [ordered, selectedId, receivingOrder, immersive, exitImmersive]);
 
   // ---------------------------------------------------------------------------
   // Impressão térmica (mantida da tela anterior)
@@ -793,6 +803,8 @@ export default function AdminPreOrdersPage() {
       setPreOrders((current) => current.filter((preOrder) => preOrder.id !== deleteId));
       setDeleteId(null);
       showToast("Pré-pedido excluído.", "success");
+      // Contagem, valores e itens do dia vêm do servidor: sem isso ficam velhos.
+      await loadPreOrders({ silent: true });
     } catch (error) {
       console.error(error);
       showToast(error instanceof Error ? error.message : "Não foi possível excluir o pré-pedido.", "error");
@@ -808,7 +820,7 @@ export default function AdminPreOrdersPage() {
   const truncated = total > preOrders.length;
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 p-3">
+    <div className="flex h-full min-h-0 flex-col gap-2 p-3 max-lg:overflow-y-auto max-lg:[&>*]:shrink-0">
       <header className="flex flex-wrap items-center gap-2">
         <span className="hidden h-9 w-9 flex-none items-center justify-center rounded-lg bg-primary/10 text-primary sm:flex">
           <ShoppingCart className="h-5 w-5" />
@@ -827,7 +839,7 @@ export default function AdminPreOrdersPage() {
 
         <MoneyBoard openCents={money.open} dueCents={money.due} compact />
 
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 lg:flex-nowrap lg:justify-end">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 xl:w-auto xl:flex-1 xl:flex-nowrap xl:justify-end">
           <div
             role="group"
             aria-label="Período"
@@ -901,12 +913,12 @@ export default function AdminPreOrdersPage() {
             variant="outline"
             size="icon"
             onClick={toggleImmersive}
-            aria-pressed={isFullscreen}
-            title={isFullscreen ? "Sair da tela cheia (Esc)" : "Tela cheia"}
-            aria-label={isFullscreen ? "Sair da tela cheia" : "Tela cheia"}
+            aria-pressed={immersive}
+            title={immersive ? "Sair da tela cheia (Esc)" : "Tela cheia"}
+            aria-label={immersive ? "Sair da tela cheia" : "Tela cheia"}
             className="h-10 w-10 shrink-0"
           >
-            {isFullscreen ? <Minimize2 className="h-[18px] w-[18px]" /> : <Maximize2 className="h-[18px] w-[18px]" />}
+            {immersive ? <Minimize2 className="h-[18px] w-[18px]" /> : <Maximize2 className="h-[18px] w-[18px]" />}
           </Button>
         </div>
       </header>
@@ -940,7 +952,15 @@ export default function AdminPreOrdersPage() {
 
       {/* Lista + dossiê + comanda fixa; cada área rola por dentro e nenhuma
           coluna nasce estreita demais para nome/valor em notebook 720p. */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] shadow-card max-lg:flex-none lg:grid-cols-[300px_minmax(0,1fr)_340px]">
+      <div
+        className={cn(
+          "grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] shadow-card max-lg:flex-none",
+          // Com o menu lateral aberto, três colunas só cabem a partir de xl; em tela cheia, já em lg.
+          immersive
+            ? "lg:grid-cols-[300px_minmax(0,1fr)_340px]"
+            : "lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_340px]",
+        )}
+      >
         <div className="scroll-slim flex min-h-0 flex-col overflow-y-auto border-[color:var(--border)] max-lg:max-h-[60vh] lg:border-r">
           {loading && preOrders.length === 0 ? (
             <ListSkeleton />
@@ -1062,7 +1082,11 @@ export default function AdminPreOrdersPage() {
 
         </div>
 
-        <TicketColumn preOrder={selected} onPrint={() => selected && printTicket(selected.id)} />
+        <TicketColumn
+          preOrder={selected}
+          onPrint={() => selected && printTicket(selected.id)}
+          className={immersive ? undefined : "lg:max-xl:hidden"}
+        />
       </div>
 
       <ReceiveTerminal
