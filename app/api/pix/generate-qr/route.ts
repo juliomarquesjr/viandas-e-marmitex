@@ -1,3 +1,4 @@
+import { requireAnySession } from '@/lib/staff-session';
 import { NextResponse } from 'next/server';
 import { QrCodePix } from 'qrcode-pix';
 import QRCode from 'qrcode';
@@ -7,6 +8,8 @@ import QRCode from 'qrcode';
  * Retorna o payload PIX que pode ser usado para gerar o QR code
  */
 export async function POST(request: Request) {
+  const auth = await requireAnySession();
+  if ('error' in auth) return auth.error;
   try {
     const body = await request.json();
     

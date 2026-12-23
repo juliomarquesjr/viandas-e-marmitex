@@ -1,21 +1,36 @@
 
 import { authOptions } from '@/lib/auth';
+import { MAX_CATALOG_PAGE_SIZE, paginationMeta, parsePagination } from '@/lib/pagination';
 import prisma from '@/lib/prisma';
 import { getServerSession } from 'next-auth';
 import { NextResponse } from 'next/server';
 
-export async function GET() {
+export async function GET(request: Request) {
     try {
         const session = await getServerSession(authOptions);
         if (!session) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const paymentMethods = await prisma.expensePaymentMethod.findMany({
-            orderBy: { name: 'asc' },
+        const pagination = parsePagination(new URL(request.url).searchParams, {
+          defaultSize: MAX_CATALOG_PAGE_SIZE,
+          maxSize: MAX_CATALOG_PAGE_SIZE,
         });
-
-        return NextResponse.json(paymentMethods);
+        if ('error' in pagination) {
+          return NextResponse.json({ error: pagination.error }, { status: 400 });
+        }
+        const [paymentMethods, total] = await Promise.all([
+          prisma.expensePaymentMethod.findMany({
+            orderBy: { name: 'asc' },
+            skip: pagination.skip,
+            take: pagination.take,
+          }),
+          prisma.expensePaymentMethod.count(),
+        ]);
+        return NextResponse.json({
+          data: paymentMethods,
+          pagination: paginationMeta(pagination.page, pagination.size, total),
+        });
     } catch (error) {
         console.error('Error fetching payment methods:', error);
         return NextResponse.json(

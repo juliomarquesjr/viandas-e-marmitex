@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getCustomerSession } from '@/lib/customer-auth';
 import { parseCustomerDateRange } from '@/lib/customer-date-range';
+import { paginationMeta, parsePagination } from '@/lib/pagination';
 
 // GET - Ficha do cliente autenticado
 //
@@ -22,15 +23,26 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Período inválido' }, { status: 400 });
     }
 
+    const pagination = parsePagination(searchParams, { defaultSize: 50 });
+    if ('error' in pagination) {
+      return NextResponse.json({ error: pagination.error }, { status: 400 });
+    }
     const customerId = session.user.customerId;
     const purchasesWhere = { customerId, status: 'pending', paymentMethod: { not: 'ficha_payment' as const } };
     const paymentsWhere = { customerId, paymentMethod: 'ficha_payment' as const };
 
-    const [allPending, allPayments, pendingOrders, fichaPayments] = await Promise.all([
+    const pendingWhere = { ...purchasesWhere, ...(range ? { createdAt: range } : {}) };
+    const fichaWhere = { ...paymentsWhere, ...(range ? { createdAt: range } : {}) };
+    const [allPending, allPayments, periodPending, periodPayments, pendingOrders, fichaPayments, pendingTotal, fichaTotal] = await Promise.all([
       prisma.order.aggregate({ where: purchasesWhere, _sum: { totalCents: true } }),
       prisma.order.aggregate({ where: paymentsWhere, _sum: { totalCents: true } }),
+      // Totais do período agregados no banco, não somados da página carregada
+      prisma.order.aggregate({ where: pendingWhere, _sum: { totalCents: true } }),
+      prisma.order.aggregate({ where: fichaWhere, _sum: { totalCents: true } }),
       prisma.order.findMany({
-        where: { ...purchasesWhere, ...(range ? { createdAt: range } : {}) },
+        where: pendingWhere,
+        skip: pagination.skip,
+        take: pagination.take,
         include: {
           items: {
             include: {
@@ -41,7 +53,9 @@ export async function GET(request: Request) {
         orderBy: { createdAt: 'desc' },
       }),
       prisma.order.findMany({
-        where: { ...paymentsWhere, ...(range ? { createdAt: range } : {}) },
+        where: fichaWhere,
+        skip: pagination.skip,
+        take: pagination.take,
         select: {
           id: true,
           totalCents: true,
@@ -53,6 +67,8 @@ export async function GET(request: Request) {
         },
         orderBy: { createdAt: 'desc' },
       }),
+      prisma.order.count({ where: pendingWhere }),
+      prisma.order.count({ where: fichaWhere }),
     ]);
 
     const totalPending = allPending._sum.totalCents ?? 0;
@@ -64,12 +80,16 @@ export async function GET(request: Request) {
       totalPayments,
       period: range
         ? {
-            pendingCents: pendingOrders.reduce((sum, order) => sum + order.totalCents, 0),
-            paymentsCents: fichaPayments.reduce((sum, payment) => sum + payment.totalCents, 0),
+            pendingCents: periodPending._sum.totalCents ?? 0,
+            paymentsCents: periodPayments._sum.totalCents ?? 0,
           }
         : null,
       pendingOrders,
       fichaPayments,
+      pagination: {
+        pendingOrders: paginationMeta(pagination.page, pagination.size, pendingTotal),
+        fichaPayments: paginationMeta(pagination.page, pagination.size, fichaTotal),
+      },
     });
   } catch (error) {
     console.error('Error fetching customer expenses:', error);

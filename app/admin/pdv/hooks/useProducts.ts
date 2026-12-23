@@ -1,3 +1,4 @@
+import { fetchAllPages } from "@/lib/paginated-fetch";
 import { sortProductsByName } from "@/lib/pdv/productSearch";
 import { canAddUnits } from "@/lib/pdv/stockQuantity";
 import { useCallback, useState } from "react";
@@ -10,9 +11,7 @@ export function useProducts() {
   const fetchProducts = useCallback(async () => {
     try {
       setLoadingProducts(true);
-      const response = await fetch("/api/products?size=100&status=active");
-      if (!response.ok) throw new Error("Failed to fetch products");
-      const result = await response.json();
+      const result = { data: await fetchAllPages<Product>("/api/products?status=active", 100) };
       // A API ordena por createdAt (compartilhada com o admin); o PDV mostra
       // sempre em ordem alfabética.
       setProducts(sortProductsByName(result.data ?? []));

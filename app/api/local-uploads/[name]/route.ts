@@ -1,3 +1,4 @@
+import { requireAnySession } from '@/lib/staff-session';
 import { isSafeLocalName, localUploadDir } from '@/lib/image-storage';
 import { promises as fs } from 'fs';
 import path from 'path';
@@ -5,6 +6,8 @@ import path from 'path';
 // GET - Serve imagens do armazenamento local de desenvolvimento (ver lib/image-storage.ts).
 // Fora de desenvolvimento não há arquivos aqui: com o token do Blob, as URLs apontam para o Blob.
 export async function GET(_request: Request, { params }: { params: Promise<{ name: string }> }) {
+  const auth = await requireAnySession();
+  if ('error' in auth) return auth.error;
   const { name } = await params;
 
   // Só nomes gerados pelo sistema, sem barras nem ".."

@@ -1,3 +1,4 @@
+import { requireStaff } from '@/lib/staff-session';
 /**
  * API de Sessão de Scan Mobile
  * 
@@ -333,6 +334,9 @@ export async function GET(request: Request) {
     
     // Verificar status de uma sessão específica (para polling do modal)
     if (sessionId) {
+      // O resultado contém dados da nota fiscal: só funcionário logado lê.
+      const auth = await requireStaff();
+      if ('error' in auth) return auth.error;
       const session = getSession(sessionId);
       
       if (!session) {

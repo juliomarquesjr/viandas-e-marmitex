@@ -1,15 +1,33 @@
+import { requireStaff } from '@/lib/staff-session';
+import { MAX_CATALOG_PAGE_SIZE, paginationMeta, parsePagination } from '@/lib/pagination';
 import { authOptions } from '@/lib/auth';
 import prisma from '@/lib/prisma';
 import { getServerSession } from 'next-auth';
 import { NextResponse } from 'next/server';
 
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireStaff();
+  if ('error' in auth) return auth.error;
   try {
-    const expenseTypes = await prisma.expenseType.findMany({
-      orderBy: { name: 'asc' }
+    const pagination = parsePagination(new URL(request.url).searchParams, {
+      defaultSize: MAX_CATALOG_PAGE_SIZE,
+      maxSize: MAX_CATALOG_PAGE_SIZE,
     });
-    
-    return NextResponse.json(expenseTypes);
+    if ('error' in pagination) {
+      return NextResponse.json({ error: pagination.error }, { status: 400 });
+    }
+    const [expenseTypes, total] = await Promise.all([
+      prisma.expenseType.findMany({
+        orderBy: { name: 'asc' },
+        skip: pagination.skip,
+        take: pagination.take,
+      }),
+      prisma.expenseType.count(),
+    ]);
+    return NextResponse.json({
+      data: expenseTypes,
+      pagination: paginationMeta(pagination.page, pagination.size, total),
+    });
   } catch (error) {
     console.error('Error fetching expense types:', error);
     return NextResponse.json(

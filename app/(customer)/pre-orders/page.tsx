@@ -95,9 +95,39 @@ function PreOrdersScreen() {
   const searchParams = useSearchParams();
   const itemId = searchParams.get("item");
 
-  const { data, error, reload } = useCustomerData<PreOrdersResponse>("/api/customer/pre-orders");
+  const { data, error, reload } = useCustomerData<PreOrdersResponse>("/api/customer/pre-orders?page=1&size=50");
   const canOrder = useOrderingEnabled();
-  const orders = useMemo<PreOrder[]>(() => (Array.isArray(data?.data) ? data.data : []), [data]);
+  // Páginas seguintes pedidas ao backend sob demanda ("carregar mais").
+  const [extraOrders, setExtraOrders] = useState<PreOrder[]>([]);
+  const [nextPage, setNextPage] = useState(2);
+  const [hasNext, setHasNext] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  useEffect(() => {
+    setExtraOrders([]);
+    setNextPage(2);
+    setHasNext(Boolean(data?.pagination?.hasNext));
+  }, [data]);
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try {
+      const response = await fetch(`/api/customer/pre-orders?page=${nextPage}&size=50`, { cache: "no-store" });
+      if (!response.ok) return;
+      const body = (await response.json()) as PreOrdersResponse;
+      setExtraOrders((current) => {
+        const seen = new Set(current.map((order) => order.id));
+        return [...current, ...(body.data ?? []).filter((order) => !seen.has(order.id))];
+      });
+      setHasNext(Boolean(body.pagination?.hasNext));
+      setNextPage((page) => page + 1);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+  const orders = useMemo<PreOrder[]>(() => {
+    const first = Array.isArray(data?.data) ? data.data : [];
+    const seen = new Set(first.map((order) => order.id));
+    return [...first, ...extraOrders.filter((order) => !seen.has(order.id))];
+  }, [data, extraOrders]);
   const loaded = data !== null;
 
   const [filter, setFilter] = useState<Filter>("all");
@@ -266,6 +296,11 @@ function PreOrdersScreen() {
             onOpen={openOrder(order.id)}
           />
         ))}
+        {hasNext && (
+          <button type="button" className="c-btn is-ghost" onClick={loadMore} disabled={loadingMore}>
+            {loadingMore ? "Carregando…" : "Carregar mais pedidos"}
+          </button>
+        )}
       </div>
     );
   }

@@ -26,7 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useAdminChrome, useFullBleedLayout } from "@/app/admin/components/layout/AdminChromeProvider";
+import { useAdminChrome, useImmersiveLayout } from "@/app/admin/components/layout/AdminChromeProvider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DayRail, type StageTally } from "./components/DayRail";
 import { OrderDesk } from "./components/OrderDesk";
@@ -41,10 +41,10 @@ import {
   RAIL_ORDER,
   STAGE_META,
   STAGE_ORDER,
-  aggregateItems,
   formatCurrency,
   isAwaiting,
   stageOf,
+  type ItemTally,
   type PreOrder,
   type PreOrderStage,
 } from "./lib/preOrderView";
@@ -74,8 +74,17 @@ const THERMAL_DOCS = {
 } as const;
 
 type ThermalDocKind = keyof typeof THERMAL_DOCS;
-/** Teto de carregamento. A tela nunca afirma contagem além do que carregou. */
-const PAGE_SIZE = 200;
+/** Página pedida ao servidor; o resto vem pelo botão "Carregar mais". */
+const PAGE_SIZE = 50;
+type PreOrdersSummary = {
+  total: number;
+  totalCents: number;
+  byStage?: Partial<Record<PreOrderStage, { count: number; totalCents: number }>>;
+  money?: { openCents: number; dueCents: number; billedCents: number };
+  cancelledCount?: number;
+  items?: ItemTally[];
+  itemsOrderCount?: number;
+};
 const RAIL_PREF_KEY = "admin-pre-orders-show-rail";
 const CANCELLED_PREF_KEY = "admin-pre-orders-show-cancelled";
 /** Vários avisos seguidos viram uma recarga só. */
@@ -85,19 +94,26 @@ const FALLBACK_REFRESH_MS = 60_000;
 
 type RangeKey = "today" | "week" | "all";
 
-// "Tudo" primeiro por ser o recorte padrão: a tela abre mostrando tudo.
+// A tela abre no dia: "Tudo" continua disponível, mas não é mais o padrão
+// que arrastava o histórico inteiro para a primeira consulta.
 const RANGES: Array<{ key: RangeKey; label: string }> = [
-  { key: "all", label: "Tudo" },
   { key: "today", label: "Hoje" },
   { key: "week", label: "7 dias" },
+  { key: "all", label: "Tudo" },
 ];
 
 function toISODate(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-function rangeParams(range: RangeKey): string {
-  const params = new URLSearchParams({ size: String(PAGE_SIZE), page: "1" });
+function rangeParams(
+  range: RangeKey,
+  page: number,
+  search: string,
+  stage: PreOrderStage | null,
+  showCancelled: boolean,
+): string {
+  const params = new URLSearchParams({ size: String(PAGE_SIZE), page: String(page) });
   const today = new Date();
 
   if (range === "today") {
@@ -109,6 +125,9 @@ function rangeParams(range: RangeKey): string {
     params.set("startDate", toISODate(from));
     params.set("endDate", toISODate(today));
   }
+  if (search.trim()) params.set("q", search.trim());
+  if (stage) params.set("stage", stage);
+  if (!showCancelled) params.set("excludeCancelled", "1");
 
   return params.toString();
 }
@@ -151,18 +170,24 @@ function emptyTally(): StageTally {
 export default function AdminPreOrdersPage() {
   const { showToast } = useToast();
   const router = useRouter();
-  const { immersive, toggleImmersive, exitImmersive } = useAdminChrome();
+  const { toggleImmersive, exitImmersive } = useAdminChrome();
 
-  // A Mesa de Trabalho ocupa toda a área: quem cuida do espaçamento é ela.
-  useFullBleedLayout();
+  // Layout aprovado pelo Julio (opção 2): tela operacional inteira, sem barra
+  // lateral nem cabeçalho do admin, com a comanda fixa na terceira coluna.
+  useImmersiveLayout();
 
   const [preOrders, setPreOrders] = useState<PreOrder[]>([]);
   const [total, setTotal] = useState(0);
+  const [summary, setSummary] = useState<PreOrdersSummary | null>(null);
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [staleError, setStaleError] = useState<string | null>(null);
   const [lastLoadedAt, setLastLoadedAt] = useState<Date | null>(null);
 
-  const [range, setRange] = useState<RangeKey>("all");
+  const [range, setRange] = useState<RangeKey>("today");
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState<PreOrderStage | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -215,6 +240,14 @@ export default function AdminPreOrdersPage() {
     }
   }, []);
 
+  // O botão de tela cheia reflete a tela cheia do navegador; a tela já é
+  // operacional inteira sem ele (useImmersiveLayout acima).
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
   // ---------------------------------------------------------------------------
   // Carregamento
   // ---------------------------------------------------------------------------
@@ -224,15 +257,27 @@ export default function AdminPreOrdersPage() {
       if (!options.silent) setLoading(true);
 
       try {
-        const response = await fetch(`/api/pre-orders?${rangeParams(range)}`);
+        const response = await fetch(
+          `/api/pre-orders?${rangeParams(range, 1, search, stageFilter, showCancelled)}`,
+        );
         if (!response.ok) throw new Error("Não foi possível carregar os pré-pedidos.");
 
         const result = await response.json();
-        setPreOrders(result.data ?? []);
-        setTotal(result.pagination?.total ?? (result.data ?? []).length);
+        const firstPage = (result.data ?? []) as PreOrder[];
+        // Recarga silenciosa (tempo real/ação) preserva as páginas extras já
+        // pedidas, sem duplicar e sem perder a seleção do operador.
+        setPreOrders((current) => {
+          if (!options.silent || current.length <= firstPage.length) return firstPage;
+          const freshIds = new Set(firstPage.map((preOrder) => preOrder.id));
+          return [...firstPage, ...current.filter((preOrder) => !freshIds.has(preOrder.id))];
+        });
+        setTotal(result.pagination?.total ?? firstPage.length);
+        setSummary(result.summary ?? null);
+        setPage(1);
+        setHasNext(Boolean(result.pagination?.hasNext));
         setLastLoadedAt(new Date());
         setStaleError(null);
-        return result.data as PreOrder[];
+        return firstPage;
       } catch (error) {
         // A lista não some: numa cozinha, dado velho é melhor que tela vazia.
         setStaleError(error instanceof Error ? error.message : "Falha ao carregar.");
@@ -241,12 +286,42 @@ export default function AdminPreOrdersPage() {
         setLoading(false);
       }
     },
-    [range],
+    [range, search, stageFilter, showCancelled],
   );
 
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !hasNext) return;
+    setLoadingMore(true);
+    try {
+      const nextPage = page + 1;
+      const response = await fetch(
+        `/api/pre-orders?${rangeParams(range, nextPage, search, stageFilter, showCancelled)}`,
+      );
+      if (!response.ok) throw new Error("Não foi possível carregar mais pré-pedidos.");
+      const result = await response.json();
+      const incoming = (result.data ?? []) as PreOrder[];
+      setPreOrders((current) => {
+        const known = new Set(current.map((preOrder) => preOrder.id));
+        return [...current, ...incoming.filter((preOrder) => !known.has(preOrder.id))];
+      });
+      setTotal(result.pagination?.total ?? total);
+      setSummary(result.summary ?? summary);
+      setPage(nextPage);
+      setHasNext(Boolean(result.pagination?.hasNext));
+      setLastLoadedAt(new Date());
+      setStaleError(null);
+    } catch (error) {
+      setStaleError(error instanceof Error ? error.message : "Falha ao carregar mais.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [hasNext, loadingMore, page, range, search, showCancelled, stageFilter, summary, total]);
+
   useEffect(() => {
-    loadPreOrders();
-  }, [loadPreOrders]);
+    // Busca no servidor com respiro de digitação; os demais filtros recarregam já.
+    const timer = window.setTimeout(() => void loadPreOrders(), search ? 300 : 0);
+    return () => window.clearTimeout(timer);
+  }, [loadPreOrders, search]);
 
   // Pedido novo do cliente, resposta de outro operador, cliente que cancelou: o
   // servidor avisa pelo canal dos funcionários (o mesmo do sino) e a lista se
@@ -301,70 +376,52 @@ export default function AdminPreOrdersPage() {
   // Recortes
   // ---------------------------------------------------------------------------
 
-  // Cancelado é ruído por padrão: sai da lista, da trilha e das contagens até
-  // alguém pedir para ver.
-  const scoped = useMemo(
-    () => (showCancelled ? preOrders : preOrders.filter((preOrder) => stageOf(preOrder) !== "cancelado")),
-    [preOrders, showCancelled],
-  );
-
-  const cancelledCount = useMemo(
-    () => preOrders.filter((preOrder) => stageOf(preOrder) === "cancelado").length,
-    [preOrders],
-  );
-
-  const visible = useMemo(() => {
-    const term = search.trim().toLowerCase();
-
-    return scoped.filter((preOrder) => {
-      if (stageFilter && stageOf(preOrder) !== stageFilter) return false;
-      if (!term) return true;
-
-      const haystack = [
-        preOrder.customer?.name,
-        preOrder.customer?.phone,
-        preOrder.notes,
-        ...preOrder.items.map((item) => item.product.name),
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-
-      return haystack.includes(term);
-    });
-  }, [scoped, search, stageFilter]);
+  // Lista já filtrada no servidor (período, busca, etapa, cancelados).
+  const scoped = preOrders;
+  const visible = preOrders;
+  const cancelledCount = summary?.cancelledCount ?? 0;
 
   const tally = useMemo(() => {
     const result = emptyTally();
+    if (summary?.byStage) {
+      for (const stage of RAIL_ORDER) {
+        const value = summary.byStage[stage];
+        if (value) result[stage] = value;
+      }
+      if (!showCancelled) result.cancelado = { count: 0, totalCents: 0 };
+      return result;
+    }
     for (const preOrder of scoped) {
       const stage = stageOf(preOrder);
       result[stage].count += 1;
       result[stage].totalCents += preOrder.totalCents;
     }
     return result;
-  }, [scoped]);
+  }, [scoped, showCancelled, summary]);
 
   const money = useMemo(() => {
+    if (summary?.money) {
+      return {
+        open: summary.money.openCents,
+        due: summary.money.dueCents,
+        billed: summary.money.billedCents,
+      };
+    }
     let open = 0;
     let due = 0;
     let billed = 0;
-
     for (const preOrder of scoped) {
       const stage = stageOf(preOrder);
       if (STAGE_META[stage].open) open += preOrder.totalCents;
       if (stage === "cobrar") due += preOrder.totalCents;
       if (stage === "faturado") billed += preOrder.totalCents;
     }
-
     return { open, due, billed };
-  }, [scoped]);
+  }, [scoped, summary]);
 
   const grouped = useMemo(() => {
     return STAGE_ORDER.map((stage) => {
       const items = visible.filter((preOrder) => stageOf(preOrder) === stage);
-      // Quem espera resposta há mais tempo vem primeiro (mesma ordem da home):
-      // o que está perto de expirar é o mais urgente. As outras etapas seguem
-      // do mais novo para o mais antigo.
       if (stage === "aprovacao") {
         items.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
       }
@@ -374,15 +431,8 @@ export default function AdminPreOrdersPage() {
 
   const ordered = useMemo(() => grouped.flatMap((group) => group.items), [grouped]);
 
-  // A visão de itens da trilha acompanha o que está na lista: filtrar por etapa
-  // passa a responder "o que a cozinha tem em mãos".
-  // Pedido que ainda espera aprovação não é produção: fora da conta, a menos que
-  // o operador tenha filtrado justamente por eles.
-  const produced = useMemo(
-    () => (stageFilter === "aprovacao" ? visible : visible.filter((preOrder) => !isAwaiting(preOrder))),
-    [visible, stageFilter],
-  );
-  const itemTally = useMemo(() => aggregateItems(produced), [produced]);
+  const producedCount = summary?.itemsOrderCount ?? visible.length;
+  const itemTally = summary?.items ?? [];
 
   const selected = useMemo(
     () => preOrders.find((preOrder) => preOrder.id === selectedId) ?? null,
@@ -445,7 +495,7 @@ export default function AdminPreOrdersPage() {
 
       // Rede de segurança: se o navegador recusar a tela cheia, o Esc do
       // próprio navegador não dispara e o Esc daqui é a única saída.
-      if (event.key === "Escape" && immersive) {
+      if (event.key === "Escape" && document.fullscreenElement) {
         event.preventDefault();
         exitImmersive();
         return;
@@ -463,7 +513,7 @@ export default function AdminPreOrdersPage() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [ordered, selectedId, receivingOrder, immersive, exitImmersive]);
+  }, [ordered, selectedId, receivingOrder, exitImmersive]);
 
   // ---------------------------------------------------------------------------
   // Impressão térmica (mantida da tela anterior)
@@ -756,29 +806,28 @@ export default function AdminPreOrdersPage() {
   // ---------------------------------------------------------------------------
 
   const truncated = total > preOrders.length;
-  const filtering = Boolean(search.trim() || stageFilter);
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 p-4">
-      <header className="flex flex-wrap items-center gap-3">
-        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-lg bg-primary/10 text-primary">
+    <div className="flex h-full min-h-0 flex-col gap-2 p-3">
+      <header className="flex flex-wrap items-center gap-2">
+        <span className="hidden h-9 w-9 flex-none items-center justify-center rounded-lg bg-primary/10 text-primary sm:flex">
           <ShoppingCart className="h-5 w-5" />
         </span>
-        <div className="min-w-0 flex-1 basis-40">
-          <h1 className="truncate text-xl font-semibold text-[color:var(--foreground)]">Pré-Pedidos</h1>
-          <p className="text-xs text-[color:var(--muted-foreground)]">
+        <div className="min-w-[132px] flex-none">
+          <h1 className="truncate text-lg font-semibold leading-tight text-[color:var(--foreground)]">Pré-Pedidos</h1>
+          <p className="truncate text-xs text-[color:var(--muted-foreground)]">
             {loading
               ? "Carregando…"
-              : filtering
-                ? `${visible.length} de ${scoped.length} pedido${scoped.length !== 1 ? "s" : ""}`
-                : `${scoped.length} pedido${scoped.length !== 1 ? "s" : ""}${truncated ? ` de ${total}` : ""}`}
-            {lastLoadedAt && ` · atualizado ${lastLoadedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`}
+              : truncated
+                ? `${preOrders.length} de ${total} pedidos`
+                : `${total} pedido${total !== 1 ? "s" : ""}`}
+            {lastLoadedAt && ` · ${lastLoadedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`}
           </p>
         </div>
 
-        <MoneyBoard openCents={money.open} dueCents={money.due} />
+        <MoneyBoard openCents={money.open} dueCents={money.due} compact />
 
-        <div className="flex w-full flex-wrap items-center gap-2 md:ml-auto md:w-auto md:flex-nowrap md:shrink-0">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 lg:flex-nowrap lg:justify-end">
           <div
             role="group"
             aria-label="Período"
@@ -803,12 +852,12 @@ export default function AdminPreOrdersPage() {
             ))}
           </div>
 
-          <div className="order-first w-full min-w-0 md:order-none md:w-56 md:min-w-[160px] md:shrink">
+          <div className="order-first w-full min-w-0 md:order-none md:w-48 md:min-w-[150px] md:shrink xl:w-56">
           <Input
             ref={searchRef}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Cliente, telefone, produto, recado"
+            placeholder="Cliente, telefone, produto"
             aria-label="Buscar pré-pedido"
             className="w-full"
             leftIcon={<Search className="h-4 w-4" />}
@@ -852,12 +901,12 @@ export default function AdminPreOrdersPage() {
             variant="outline"
             size="icon"
             onClick={toggleImmersive}
-            aria-pressed={immersive}
-            title={immersive ? "Sair da tela cheia (Esc)" : "Tela cheia"}
-            aria-label={immersive ? "Sair da tela cheia" : "Tela cheia"}
+            aria-pressed={isFullscreen}
+            title={isFullscreen ? "Sair da tela cheia (Esc)" : "Tela cheia"}
+            aria-label={isFullscreen ? "Sair da tela cheia" : "Tela cheia"}
             className="h-10 w-10 shrink-0"
           >
-            {immersive ? <Minimize2 className="h-[18px] w-[18px]" /> : <Maximize2 className="h-[18px] w-[18px]" />}
+            {isFullscreen ? <Minimize2 className="h-[18px] w-[18px]" /> : <Maximize2 className="h-[18px] w-[18px]" />}
           </Button>
         </div>
       </header>
@@ -883,14 +932,15 @@ export default function AdminPreOrdersPage() {
           onStageChange={setStageFilter}
           billedCents={money.billed}
           items={itemTally}
-          itemsOrderCount={produced.length}
+          itemsOrderCount={producedCount}
           itemsNotAccepted={stageFilter === "aprovacao"}
+          compact
         />
       )}
 
-      {/* Altura travada: cada coluna rola por dentro, como no PDV. A terceira
-          coluna, o cupom, só entra quando há largura para ela. */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden max-lg:flex-none rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] shadow-card lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)_368px]">
+      {/* Lista + dossiê + comanda fixa; cada área rola por dentro e nenhuma
+          coluna nasce estreita demais para nome/valor em notebook 720p. */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] shadow-card max-lg:flex-none lg:grid-cols-[300px_minmax(0,1fr)_340px]">
         <div className="scroll-slim flex min-h-0 flex-col overflow-y-auto border-[color:var(--border)] max-lg:max-h-[60vh] lg:border-r">
           {loading && preOrders.length === 0 ? (
             <ListSkeleton />
@@ -935,20 +985,21 @@ export default function AdminPreOrdersPage() {
           ) : (
             grouped.map((group) => {
               const meta = STAGE_META[group.stage];
-              const sum = group.items.reduce((acc, preOrder) => acc + preOrder.totalCents, 0);
+              const sum = tally[group.stage].totalCents;
+              const groupCount = tally[group.stage].count;
 
               return (
                 <section key={group.stage}>
                   <h2 className="flex items-center justify-between gap-2 border-b border-[color:var(--border)] bg-[color:var(--muted)] px-3.5 py-2 text-[10.5px] font-bold uppercase tracking-[0.09em] text-[color:var(--muted-foreground-strong)]">
-                    <span className="flex items-center gap-1.5">
+                    <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
                       <span
                         aria-hidden="true"
                         className="h-1.5 w-1.5 rounded-full"
                         style={{ background: `var(--state-${meta.token})` }}
                       />
-                      {meta.label} · {group.items.length}
+                      {meta.label} · {groupCount}
                     </span>
-                    <span className="tabular-nums">{formatCurrency(sum)}</span>
+                    <span className="flex-none tabular-nums">{formatCurrency(sum)}</span>
                   </h2>
                   {group.items.map((preOrder) => (
                     <PreOrderRow
@@ -965,13 +1016,19 @@ export default function AdminPreOrdersPage() {
             })
           )}
 
-          {truncated && (
-            <p className="border-t border-[color:var(--border)] px-3.5 py-3 text-[11.5px] text-[color:var(--muted-foreground)]">
-              Mostrando {preOrders.length} de {total}. Restrinja o período para ver o resto.
-            </p>
+          {hasNext && (
+            <div className="flex items-center gap-2 border-t border-[color:var(--border)] px-3.5 py-3">
+              <Button variant="outline" size="sm" loading={loadingMore} onClick={() => void loadMore()}>
+                Carregar mais
+              </Button>
+              <span className="text-[11.5px] tabular-nums text-[color:var(--muted-foreground)]">
+                {preOrders.length} de {total}
+              </span>
+            </div>
           )}
         </div>
 
+        <div className="min-h-0 min-w-0">
         {selected ? (
           <PreOrderDossier
             key={selected.id}
@@ -992,7 +1049,7 @@ export default function AdminPreOrdersPage() {
             onNotifyChange={changeNotify}
           />
         ) : (
-          <div className="hidden items-start justify-center bg-[color:var(--background)] pt-16 lg:flex">
+          <div className="hidden h-full items-start justify-center bg-[color:var(--background)] pt-16 lg:flex">
             <EmptyState
               size="sm"
               variant="default"
@@ -1002,6 +1059,8 @@ export default function AdminPreOrdersPage() {
             />
           </div>
         )}
+
+        </div>
 
         <TicketColumn preOrder={selected} onPrint={() => selected && printTicket(selected.id)} />
       </div>

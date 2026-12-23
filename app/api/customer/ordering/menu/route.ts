@@ -30,7 +30,8 @@ export async function GET() {
     const usable = windows.filter((w) => w.active && w.productIds.length > 0);
     const openIds = status.open ? productsOpenNow(usable, now) : new Set<string>();
 
-    const productIds = [...new Set(usable.flatMap((w) => w.productIds))];
+    const allProductIds = [...new Set(usable.flatMap((w) => w.productIds))];
+    const productIds = allProductIds.slice(0, 500);
     const rows = productIds.length
       ? await prisma.product.findMany({
           where: { id: { in: productIds }, active: true, productType: 'sellable' },
@@ -49,6 +50,7 @@ export async function GET() {
             category: { select: { id: true, name: true } },
           },
           orderBy: [{ category: { name: 'asc' } }, { name: 'asc' }],
+          take: 500,
         })
       : [];
 
@@ -96,6 +98,8 @@ export async function GET() {
           graceMinutes: ORDERING.GRACE_MINUTES,
         },
         products,
+        productsTotal: allProductIds.length,
+        productsTruncated: allProductIds.length > productIds.length,
       },
       { headers: { 'Cache-Control': 'private, no-store' } }
     );

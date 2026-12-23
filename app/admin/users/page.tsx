@@ -132,6 +132,8 @@ export default function AdminUsersPage() {
 
   // Estados de dados
   const [users, setUsers] = React.useState<User[]>([]);
+  const [totalUsers, setTotalUsers] = React.useState(0);
+  const [userSummary, setUserSummary] = React.useState<any>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -200,20 +202,28 @@ export default function AdminUsersPage() {
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch("/api/users", {
+      const params = new URLSearchParams({
+        page: String(currentPage), size: String(itemsPerPage), summary: "1",
+        role: roleFilter, status: statusFilter,
+      });
+      if (searchTerm.trim()) params.set("q", searchTerm.trim());
+      const response = await fetch(`/api/users?${params}`, {
         cache: "no-store",
         headers: { "Cache-Control": "no-cache" },
       });
       if (!response.ok) throw new Error("Falha ao carregar usuários");
       const result = await response.json();
       setUsers(result.data || []);
+      setTotalUsers(result.pagination?.total ?? (result.data || []).length);
+      setUserSummary(result.summary ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao carregar usuários");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [currentPage, itemsPerPage, searchTerm, roleFilter, statusFilter]);
 
+  React.useEffect(() => { setCurrentPage(1); }, [searchTerm, roleFilter, statusFilter]);
   React.useEffect(() => {
     loadUsers();
   }, [loadUsers]);
@@ -463,27 +473,11 @@ export default function AdminUsersPage() {
     },
   ];
 
-  const filteredUsers = React.useMemo(() => {
-    const normalizedSearch = searchTerm.trim().toLowerCase();
+  const filteredUsers = users;
 
-    return users.filter((user) => {
-      const matchesSearch =
-        !normalizedSearch ||
-        user.name.toLowerCase().includes(normalizedSearch) ||
-        user.email.toLowerCase().includes(normalizedSearch);
-      const matchesRole = roleFilter === "all" || user.role === roleFilter;
-      const matchesStatus = statusFilter === "all" || user.status === statusFilter;
+  const totalFilteredPages = Math.max(1, Math.ceil(totalUsers / itemsPerPage) || 1);
 
-      return matchesSearch && matchesRole && matchesStatus;
-    });
-  }, [users, searchTerm, roleFilter, statusFilter]);
-
-  const totalFilteredPages = Math.max(1, Math.ceil(filteredUsers.length / itemsPerPage) || 1);
-
-  const paginatedUsers = React.useMemo(() => {
-    const start = (currentPage - 1) * itemsPerPage;
-    return filteredUsers.slice(start, start + itemsPerPage);
-  }, [filteredUsers, currentPage, itemsPerPage]);
+  const paginatedUsers = filteredUsers;
 
   React.useEffect(() => {
     if (currentPage > totalFilteredPages) {
@@ -512,7 +506,7 @@ export default function AdminUsersPage() {
         ) : (
           <>
             {/* Estatísticas */}
-            <UserStatsCards users={users} />
+            <UserStatsCards summary={userSummary} />
 
             {/* Barra de Filtros */}
             <UserFilterBar
@@ -524,8 +518,8 @@ export default function AdminUsersPage() {
               onStatusChange={setStatusFilter}
               viewMode={viewMode}
               onViewModeChange={handleViewModeChange}
-              totalCount={users.length}
-              filteredCount={filteredUsers.length}
+              totalCount={userSummary?.total ?? totalUsers}
+              filteredCount={totalUsers}
             />
 
             {/* Conteúdo: Tabela ou Grid */}
@@ -554,7 +548,7 @@ export default function AdminUsersPage() {
                     pagination={{
                       page: currentPage,
                       pageSize: itemsPerPage,
-                      total: filteredUsers.length,
+                      total: totalUsers,
                       onPageChange: setCurrentPage,
                       onPageSizeChange: handleItemsPerPageChange,
                     }}
@@ -578,7 +572,7 @@ export default function AdminUsersPage() {
                 pagination={{
                   page: currentPage,
                   pageSize: itemsPerPage,
-                  total: filteredUsers.length,
+                  total: totalUsers,
                   onPageChange: setCurrentPage,
                   onPageSizeChange: handleItemsPerPageChange,
                 }}

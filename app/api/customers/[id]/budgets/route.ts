@@ -1,5 +1,6 @@
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { paginationMeta, parsePagination } from "@/lib/pagination";
 import { getServerSession } from "next-auth";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -26,8 +27,13 @@ export async function GET(
       );
     }
 
-    const budgets = await prisma.customerBudget.findMany({
+    const pagination = parsePagination(new URL(request.url).searchParams, { defaultSize: 50 });
+    if ('error' in pagination) return NextResponse.json({ error: pagination.error }, { status: 400 });
+    const [budgets, total] = await Promise.all([
+      prisma.customerBudget.findMany({
       where: { customerId },
+      skip: pagination.skip,
+      take: pagination.take,
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -37,9 +43,11 @@ export async function GET(
         totalCents: true,
         createdAt: true,
       },
-    });
+      }),
+      prisma.customerBudget.count({ where: { customerId } }),
+    ]);
 
-    return NextResponse.json({ success: true, data: budgets });
+    return NextResponse.json({ success: true, data: budgets, pagination: paginationMeta(pagination.page, pagination.size, total) });
   } catch (error) {
     console.error("Erro ao buscar orçamentos:", error);
     return NextResponse.json(

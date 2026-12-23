@@ -161,18 +161,23 @@ export function PreOrderDossier({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col bg-[color:var(--background)]" style={stageVars(stage)}>
-      <header className="flex items-start gap-3.5 border-b border-[color:var(--border)] bg-[color:var(--card)] px-5 py-4">
+      <header
+        className={cn(
+          "flex flex-wrap items-start gap-x-3.5 gap-y-2 border-b border-[color:var(--border)] bg-[color:var(--card)] px-4",
+          "py-3",
+        )}
+      >
         <span
           aria-hidden="true"
-          className="flex h-12 w-12 flex-none items-center justify-center rounded-[14px] text-[15px] font-bold"
+          className="flex h-11 w-11 flex-none items-center justify-center rounded-[14px] text-[15px] font-bold"
           style={{ background: "var(--st-bg)", color: "var(--st-fg)" }}
         >
           {preOrder.customer ? initialsOf(preOrder.customer.name) : "—"}
         </span>
 
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[190px] flex-1">
           <div className="flex min-w-0 items-center gap-2">
-            <h2 className="truncate text-xl font-bold tracking-tight text-[color:var(--foreground)]">
+            <h2 className="min-w-0 truncate text-lg font-bold tracking-tight text-[color:var(--foreground)]">
               {preOrder.customer?.name ?? "Venda avulsa"}
             </h2>
             {isOnline(preOrder) && <OnlineBadge className="text-xs" />}
@@ -228,7 +233,7 @@ export function PreOrderDossier({
 
         <div className="flex-none self-center border-l border-[color:var(--border)] pl-4 text-right">
           <p
-            className="font-mono text-[31px] font-bold leading-none tracking-[-0.045em] tabular-nums"
+            className="whitespace-nowrap font-mono text-[26px] font-bold leading-none tracking-[-0.045em] tabular-nums"
             style={{ color: due ? "var(--state-cobrar)" : "var(--foreground)" }}
           >
             {formatCurrency(preOrder.totalCents)}
@@ -277,14 +282,10 @@ export function PreOrderDossier({
         </TabButton>
       </div>
 
-      <div className="scroll-slim min-h-0 flex-1 overflow-y-auto px-5 py-5">
+      <div className="scroll-slim min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {tab === "itens" && (
           <>
             <ItemsTab preOrder={preOrder} />
-            {/* Sem largura para a terceira coluna, o cupom volta para cá. */}
-            <div className="mt-6 flex justify-center xl:hidden">
-              <ThermalTicket preOrder={preOrder} />
-            </div>
           </>
         )}
         {tab === "historico" && <PreOrderTimeline preOrder={preOrder} now={now} />}
@@ -293,7 +294,12 @@ export function PreOrderDossier({
         )}
       </div>
 
-      <footer className="flex flex-wrap items-center gap-2.5 border-t border-[color:var(--border)] bg-[color:var(--card)] px-5 py-3.5">
+      <footer
+        className={cn(
+          "flex flex-wrap items-center gap-2 border-t border-[color:var(--border)] bg-[color:var(--card)] px-4",
+          "py-2.5",
+        )}
+      >
         {awaiting && (
           <OrderResponseButtons
             orderId={preOrder.id}
@@ -523,8 +529,8 @@ function TabButton({
  */
 function ItemsTab({ preOrder }: { preOrder: PreOrder }) {
   return (
-    <div className="max-w-2xl overflow-hidden rounded-xl border border-[color:var(--border)]">
-      <table className="w-full border-collapse text-sm">
+    <div className="max-w-2xl overflow-x-auto rounded-xl border border-[color:var(--border)]">
+      <table className="w-full min-w-[500px] border-collapse text-sm">
         <thead>
           <tr className="bg-[color:var(--muted)] text-[10.5px] uppercase tracking-[0.08em] text-[color:var(--muted-foreground-strong)]">
             <th className="px-4 py-2.5 text-left font-bold">Produto</th>
@@ -540,8 +546,8 @@ function ItemsTab({ preOrder }: { preOrder: PreOrder }) {
 
             return (
               <tr key={item.id} className="border-t border-[color:var(--border)]">
-                <td className="px-4 py-3 font-medium text-[color:var(--foreground)]">
-                  <span className="flex items-center gap-2">
+                <td className="min-w-[180px] px-4 py-3 font-medium text-[color:var(--foreground)]">
+                  <span className="flex items-center gap-2 break-words">
                     {weight !== null && (
                       <Scale className="h-3.5 w-3.5 flex-none text-[color:var(--muted-foreground-strong)]" aria-hidden="true" />
                     )}
@@ -787,14 +793,19 @@ function MenuItem({
 export function TicketColumn({
   preOrder,
   onPrint,
+  className,
 }: {
   preOrder: PreOrder | null;
   onPrint: () => void;
+  className?: string;
 }) {
   return (
     <aside
       aria-label="Comanda"
-      className="scroll-slim hidden min-h-0 flex-col overflow-y-auto border-l border-[color:var(--border)] bg-[color:var(--background)] px-4 py-5 xl:flex"
+      className={cn(
+        "scroll-slim flex min-h-0 min-w-0 flex-col overflow-y-auto border-l border-[color:var(--border)] bg-[color:var(--background)] px-3 py-4",
+        className,
+      )}
     >
       {/* Sem pedido escolhido o próprio estado vazio já nomeia a coluna, e sem o
           título os três estados vazios alinham pelo mesmo topo. */}
@@ -818,7 +829,7 @@ export function TicketColumn({
         </div>
       )}
       {preOrder ? (
-        <div className="flex justify-center">
+        <div className="flex justify-center px-1 py-2">
           <ThermalTicket preOrder={preOrder} />
         </div>
       ) : (

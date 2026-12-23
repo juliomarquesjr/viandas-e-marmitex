@@ -1,3 +1,4 @@
+import { requireAdmin } from '@/lib/staff-session';
 import { authOptions } from '@/lib/auth';
 import { emailService } from '@/lib/email';
 import { ReportEmailData } from '@/lib/email-templates';
@@ -13,6 +14,8 @@ export async function POST(request: NextRequest) {
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
     }
+    const auth = await requireAdmin();
+    if ('error' in auth) return auth.error;
 
     const body = await request.json();
     const { 

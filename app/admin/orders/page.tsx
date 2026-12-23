@@ -39,7 +39,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { OrderStatsCards } from "./components/OrderStatsCards";
+import { OrderStatsCards, type OrderSummary } from "./components/OrderStatsCards";
 import { OrderActionsMenu } from "./components/OrderActionsMenu";
 import { OrderFilterBar } from "./components/OrderFilterBar";
 import { OrderPageSkeleton } from "./components/OrderPageSkeleton";
@@ -206,6 +206,8 @@ export default function AdminOrdersPage() {
   const { showToast } = useToast();
   const router = useRouter();
   const [allOrders, setAllOrders] = useState<Order[]>([]);
+  const [totalOrders, setTotalOrders] = useState(0);
+  const [summary, setSummary] = useState<(OrderSummary & { productSummary: { productId: string; productName: string; totalQuantity: number }[] }) | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -287,21 +289,8 @@ export default function AdminOrdersPage() {
     }
   }, [productSummaryEnabled, productSummaryPreferenceLoaded]);
 
-  // Product summary
-  const productSummary = useMemo(() => {
-    const map: { [key: string]: { productId: string; productName: string; totalQuantity: number } } = {};
-    for (const order of allOrders) {
-      for (const item of order.items) {
-        const id = item.product.id;
-        if (map[id]) {
-          map[id].totalQuantity += item.quantity;
-        } else {
-          map[id] = { productId: id, productName: item.product.name, totalQuantity: item.quantity };
-        }
-      }
-    }
-    return Object.values(map).sort((a, b) => b.totalQuantity - a.totalQuantity);
-  }, [allOrders]);
+  // Resumo de produtos agregado no servidor (summary da API)
+  const productSummary = summary?.productSummary ?? [];
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -333,21 +322,26 @@ export default function AdminOrdersPage() {
         params.append("endDate", filters.dateRange.end);
       }
 
-      params.append("size", "1000");
-      params.append("page", "1");
+      // Página atual + busca + resumo: o backend pagina e agrega
+      params.append("size", String(itemsPerPage));
+      params.append("page", String(currentPage));
+      params.append("summary", "1");
+      if (filters.searchTerm.trim()) params.append("q", filters.searchTerm.trim());
 
       const response = await fetch(`/api/orders?${params.toString()}`);
       if (!response.ok) throw new Error("Failed to fetch orders");
       const result = await response.json();
       if (requestId !== latestRequest.current) return;
       setAllOrders(result.data || []);
+      setTotalOrders(result.pagination?.total ?? (result.data || []).length);
+      setSummary(result.summary ?? null);
     } catch (err) {
       if (requestId !== latestRequest.current) return;
       setError(err instanceof Error ? err.message : "Failed to load orders");
     } finally {
       if (requestId === latestRequest.current) setLoading(false);
     }
-  }, [filters.dateRange.end, filters.dateRange.start]);
+  }, [filters.dateRange.end, filters.dateRange.start, filters.searchTerm, currentPage]);
 
   useEffect(() => {
     loadOrders();
@@ -526,29 +520,9 @@ export default function AdminOrdersPage() {
     return null;
   };
 
-  const filteredOrders = useMemo(() => {
-    const normalizedSearch = filters.searchTerm.trim().toLowerCase();
+  const filteredOrders = allOrders;
 
-    if (!normalizedSearch) {
-      return allOrders;
-    }
-
-    return allOrders.filter((order) => {
-      const customerName = order.customer?.name?.toLowerCase() ?? "";
-      const customerPhone = order.customer?.phone?.toLowerCase() ?? "";
-      const orderId = order.id.toLowerCase();
-      const paymentMethod = getPaymentMethodLabel(order.paymentMethod).toLowerCase();
-
-      return (
-        customerName.includes(normalizedSearch) ||
-        customerPhone.includes(normalizedSearch) ||
-        orderId.includes(normalizedSearch) ||
-        paymentMethod.includes(normalizedSearch)
-      );
-    });
-  }, [allOrders, filters.searchTerm]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / itemsPerPage));
+  const totalPages = Math.max(1, Math.ceil(totalOrders / itemsPerPage));
 
   useEffect(() => {
     if (currentPage > totalPages) {
@@ -751,7 +725,7 @@ export default function AdminOrdersPage() {
         <OrderPageSkeleton />
       ) : (
         <>
-          <OrderStatsCards orders={allOrders} />
+          <OrderStatsCards summary={summary} />
 
           <OrderFilterBar
             searchValue={searchInput}
@@ -759,8 +733,8 @@ export default function AdminOrdersPage() {
             dateRange={filters.dateRange}
             onDateRangeChange={handleDateRangeChange}
             onResetDateRange={handleResetDateRange}
-            totalCount={allOrders.length}
-            filteredCount={filteredOrders.length}
+            totalCount={totalOrders}
+            filteredCount={totalOrders}
           />
 
           {allOrders.length > 0 && productSummary.length > 0 && productSummaryEnabled && (
@@ -830,10 +804,10 @@ export default function AdminOrdersPage() {
                 Lista de Vendas
               </CardTitle>
               <CardDescription>
-                {filteredOrders.length} venda{filteredOrders.length !== 1 ? "s" : ""} encontrada
-                {filteredOrders.length !== 1 ? "s" : ""}
+                {totalOrders} venda{totalOrders !== 1 ? "s" : ""} encontrada
+                {totalOrders !== 1 ? "s" : ""}
                 {filters.searchTerm.trim()
-                  ? ` de ${allOrders.length}`
+                  ? ` para a busca`
                   : ""}
               </CardDescription>
             </CardHeader>
@@ -870,7 +844,7 @@ export default function AdminOrdersPage() {
                   pagination={{
                     page: currentPage,
                     pageSize: itemsPerPage,
-                    total: filteredOrders.length,
+                    total: totalOrders,
                     onPageChange: setCurrentPage,
                   }}
                 />

@@ -19,7 +19,7 @@ import { NextResponse } from 'next/server';
 
 async function snapshot() {
   const now = new Date();
-  const [settings, windows, soldOut, products] = await Promise.all([
+  const [settings, windows, soldOut, products, productsTotal] = await Promise.all([
     loadSettings(),
     loadWindows(),
     loadSoldOut(now),
@@ -39,7 +39,10 @@ async function snapshot() {
         category: { select: { id: true, name: true } },
       },
       orderBy: [{ category: { name: 'asc' } }, { name: 'asc' }],
+      // Catálogo da tela de configuração com teto; total vai junto para avisar truncamento
+      take: 200,
     }),
+    prisma.product.count({ where: { productType: 'sellable' } }),
   ]);
   const status = orderingStatus(windows, settings, now);
   return {
@@ -47,6 +50,8 @@ async function snapshot() {
     pausedUntil: settings.pausedUntil && settings.pausedUntil > now ? settings.pausedUntil.toISOString() : null,
     windows: windows.map((w) => ({ ...w, schedule: describeSchedule(w) })),
     soldOutToday: [...soldOut],
+    productsTotal,
+    productsTruncated: productsTotal > products.length,
     products: products.map((p) => ({
       id: p.id,
       name: p.name,

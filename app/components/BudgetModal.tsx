@@ -1,5 +1,7 @@
 "use client";
 
+import { fetchAllPages } from "@/lib/paginated-fetch";
+
 import {
     Calculator,
     Calendar,
@@ -123,14 +125,7 @@ export function BudgetModal({
     const fetchProducts = async () => {
         try {
             setLoading(true);
-            const response = await fetch("/api/products?status=active", {
-                cache: 'no-store',
-                headers: { 'Cache-Control': 'no-cache' }
-            });
-            if (response.ok) {
-                const result = await response.json();
-                setProducts(result.data || []);
-            }
+            setProducts(await fetchAllPages<any>("/api/products?status=active", 100));
         } catch (error) {
             console.error("Erro ao buscar produtos:", error);
             showToast("Erro ao carregar produtos", "error");

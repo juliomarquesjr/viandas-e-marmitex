@@ -1,5 +1,7 @@
 "use client";
 
+import { fetchAllPages } from "@/lib/paginated-fetch";
+
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
@@ -65,12 +67,8 @@ export default function DeliveryDashboardPage() {
       setLoading(true);
       setError(null);
 
-      const response = await fetch("/api/delivery/pre-orders");
-      if (!response.ok) {
-        throw new Error("Erro ao carregar entregas");
-      }
-
-      const data = await response.json();
+      // Página a página no backend (50 por consulta), nunca tudo de uma vez.
+      const data = await fetchAllPages<any>("/api/delivery/pre-orders", 50);
       setPreOrders(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro desconhecido");

@@ -1,7 +1,10 @@
+import { requireAnySession } from '@/lib/staff-session';
 import { NextRequest, NextResponse } from 'next/server';
 
 // API para geocodificar endereços usando Nominatim (OpenStreetMap)
 export async function POST(request: NextRequest) {
+  const auth = await requireAnySession();
+  if ('error' in auth) return auth.error;
   try {
     const body = await request.json();
     const { address } = body;

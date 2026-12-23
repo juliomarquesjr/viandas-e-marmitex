@@ -1,5 +1,7 @@
 "use client";
 
+import { fetchAllPages } from "@/lib/paginated-fetch";
+
 import { DialogOverlay, DialogPortal } from "@/app/components/ui/dialog";
 import { useToast } from "@/app/components/Toast";
 import { Button } from "@/app/components/ui/button";
@@ -119,26 +121,18 @@ export function OrderDesk({ open, onOpenChange, preOrderId, onSaved }: OrderDesk
       setLoadError(null);
 
       try {
-        const requests: Promise<Response>[] = [
-          fetch("/api/products?status=active", {
-            cache: "no-store",
-            headers: { "Cache-Control": "no-cache" },
-          }),
-          fetch("/api/customers?status=active"),
-        ];
-        if (preOrderId) requests.push(fetch(`/api/pre-orders?id=${preOrderId}`));
-
-        const [productsRes, customersRes, preOrderRes] = await Promise.all(requests);
-        if (!productsRes.ok) throw new Error("Não foi possível carregar o cardápio.");
+        const [catalogAll, customersList, preOrderRes] = await Promise.all([
+          fetchAllPages<CatalogProduct>("/api/products?status=active", 100),
+          fetchAllPages<DeskCustomer>("/api/customers?status=active", 100).catch(() => null),
+          preOrderId ? fetch(`/api/pre-orders?id=${preOrderId}`) : Promise.resolve(undefined),
+        ]);
         if (cancelled) return;
 
-        const productsBody = await productsRes.json();
-        const catalog = ((productsBody.data ?? []) as CatalogProduct[]).filter(isSellable);
+        const catalog = catalogAll.filter(isSellable);
         setProducts(catalog);
 
-        if (customersRes.ok) {
-          const customersBody = await customersRes.json();
-          const list = ((customersBody.data ?? []) as DeskCustomer[]).sort(byName);
+        if (customersList) {
+          const list = [...customersList].sort(byName);
           setAllCustomers(list);
           setCustomerResults(list);
         } else {

@@ -12,6 +12,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/app/components/ui/card";
 import { Loader2, User, UserPlus, UserMinus } from "lucide-react";
 import { useToast } from "@/app/components/Toast";
+import { fetchAllPages } from "@/lib/paginated-fetch";
 
 interface DeliveryPersonAssignerProps {
   preOrderId: string;
@@ -45,17 +46,11 @@ export function DeliveryPersonAssigner({
       try {
         setLoadingPersons(true);
         // Buscar todos os usuários e filtrar por role 'delivery' ou 'admin'
-        const response = await fetch("/api/users?role=all");
-        if (response.ok) {
-          const result = await response.json();
-          // A API retorna { data: [...], pagination: {...} }
-          const users = result.data || result;
-          // Filtrar usuários com role 'delivery' ou 'admin' (admin também pode ser entregador)
-          const filtered = users.filter((user: any) => 
-            (user.role === 'delivery' || user.role === 'admin') && user.active !== false
-          );
-          setDeliveryPersons(filtered);
-        }
+        const users = await fetchAllPages<any>("/api/users?role=all", 100);
+        const filtered = users.filter((user: any) =>
+          (user.role === 'delivery' || user.role === 'admin') && user.active !== false
+        );
+        setDeliveryPersons(filtered);
       } catch (err) {
         console.error("Erro ao carregar entregadores:", err);
         showToast("Erro ao carregar lista de entregadores", "error");

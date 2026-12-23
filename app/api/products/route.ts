@@ -1,13 +1,19 @@
+import { requireAdmin, requireStaff } from '@/lib/staff-session';
+import { MAX_CATALOG_PAGE_SIZE, paginationMeta, parsePagination } from '@/lib/pagination';
 import prisma from "@/lib/prisma";
 import { del } from '@vercel/blob';
 import { NextResponse } from "next/server";
 
 export async function GET(request: Request) {
+  const auth = await requireStaff();
+  if ('error' in auth) return auth.error;
   try {
     const { searchParams } = new URL(request.url);
     const q = searchParams.get("q") || "";
-    const page = searchParams.get("page") ? parseInt(searchParams.get("page")!) : null;
-    const size = searchParams.get("size") ? parseInt(searchParams.get("size")!) : null;
+    const pagination = parsePagination(searchParams, { defaultSize: 50 });
+    if ('error' in pagination) {
+      return NextResponse.json({ error: pagination.error }, { status: 400 });
+    }
     const category = searchParams.get("category") || "all";
     const status = searchParams.get("status") || "all";
     const type = searchParams.get("type") || "all";
@@ -25,7 +31,9 @@ export async function GET(request: Request) {
     }
 
     // Filtro de categoria
-    if (category !== "all") {
+    if (category === "none") {
+      where.categoryId = null;
+    } else if (category !== "all") {
       where.categoryId = category;
     }
 
@@ -48,17 +56,13 @@ export async function GET(request: Request) {
       where.variableProduct = false;
     }
 
-    // Se não especificar paginação, retornar todos os produtos
-    const shouldPaginate = page !== null && size !== null;
-    
+    // Sempre paginado no servidor (antes, sem page/size, vinha o catálogo todo).
     const [products, total] = await Promise.all([
       prisma.product.findMany({
         where,
-        ...(shouldPaginate && {
-          skip: (page - 1) * size,
-          take: size,
-        }),
-        orderBy: { createdAt: "desc" },
+        skip: pagination.skip,
+        take: pagination.take,
+        orderBy: searchParams.get("sort") === "name" ? { name: "asc" } : { createdAt: "desc" },
         include: {
           category: true,
         },
@@ -69,6 +73,7 @@ export async function GET(request: Request) {
     // Obter todas as categorias para o filtro
     const categories = await prisma.category.findMany({
       orderBy: { name: "asc" },
+      take: MAX_CATALOG_PAGE_SIZE,
     });
 
     return NextResponse.json({
@@ -86,14 +91,19 @@ export async function GET(request: Request) {
         id: category.id,
         name: category.name,
       })),
-      ...(shouldPaginate && {
-        pagination: {
-          page,
-          size,
-          total,
-          pages: Math.ceil(total / size),
-        },
-      }),
+      pagination: paginationMeta(pagination.page, pagination.size, total),
+      ...(searchParams.get('summary') === '1'
+        ? {
+            summary: await (async () => {
+              const [totalAll, active, lowStock] = await Promise.all([
+                prisma.product.count(),
+                prisma.product.count({ where: { active: true } }),
+                prisma.product.count({ where: { stockEnabled: true, stock: { lt: 10 } } }),
+              ]);
+              return { total: totalAll, active, inactive: totalAll - active, lowStock };
+            })(),
+          }
+        : {}),
     });
   } catch (error) {
     console.error("Error fetching products:", error);
@@ -105,6 +115,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireAdmin();
+  if ('error' in auth) return auth.error;
   try {
     const body = await request.json();
 
@@ -159,6 +171,8 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  const auth = await requireAdmin();
+  if ('error' in auth) return auth.error;
   try {
     const body = await request.json();
     const { id, ...data } = body;
@@ -249,6 +263,8 @@ export async function PUT(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const auth = await requireAdmin();
+  if ('error' in auth) return auth.error;
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");

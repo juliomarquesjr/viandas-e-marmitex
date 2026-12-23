@@ -72,9 +72,13 @@ export async function GET(
     // O período vai do começo do primeiro dia ao fim do último, em Brasília (ver lib/date-range.ts)
     const startDateTime = startOfDaySP(startDate);
     const endDateTime = endOfDaySP(endDate);
-    if (!startDateTime || !endDateTime) {
+    if (!startDateTime || !endDateTime || endDateTime < startDateTime) {
       return NextResponse.json({ error: 'Período inválido' }, { status: 400 });
     }
+    if (endDateTime.getTime() - startDateTime.getTime() > 366 * 86_400_000) {
+      return NextResponse.json({ error: 'Período máximo de 366 dias' }, { status: 400 });
+    }
+    const REPORT_LIMIT = 2000;
 
     // Get all orders for the customer in the period
     const periodOrders = await prisma.order.findMany({
@@ -102,7 +106,8 @@ export async function GET(
       },
       orderBy: {
         createdAt: 'desc'
-      }
+      },
+      take: REPORT_LIMIT,
     });
 
     // Get all pending orders (debt balance)
@@ -128,7 +133,8 @@ export async function GET(
       },
       orderBy: {
         createdAt: 'desc'
-      }
+      },
+      take: REPORT_LIMIT,
     });
 
     // Get all ficha payments for the customer
@@ -145,8 +151,23 @@ export async function GET(
       },
       orderBy: {
         createdAt: 'desc'
-      }
+      },
+      take: REPORT_LIMIT,
     });
+
+    const [totalPeriodOrders, totalPendingOrders, totalFichaPayments] = await Promise.all([
+      prisma.order.count({
+        where: {
+          customerId,
+          createdAt: { gte: startDateTime, lte: endDateTime },
+          paymentMethod: { not: 'ficha_payment' },
+        },
+      }),
+      prisma.order.count({
+        where: { customerId, status: 'pending', paymentMethod: { not: 'ficha_payment' } },
+      }),
+      prisma.order.count({ where: { customerId, paymentMethod: 'ficha_payment' } }),
+    ]);
 
     // Calculate totals
     const periodConsumptionCents = periodOrders.reduce((sum, order) => sum + order.totalCents, 0);
@@ -330,9 +351,14 @@ export async function GET(
       monthlySummary,
       metadata: {
         generatedAt: new Date(),
-        totalPeriodOrders: periodOrders.length,
-        totalPendingOrders: pendingOrders.length,
-        totalFichaPayments: fichaPayments.length
+        totalPeriodOrders,
+        totalPendingOrders,
+        totalFichaPayments,
+        limit: REPORT_LIMIT,
+        truncated:
+          totalPeriodOrders > periodOrders.length ||
+          totalPendingOrders > pendingOrders.length ||
+          totalFichaPayments > fichaPayments.length,
       }
     };
 

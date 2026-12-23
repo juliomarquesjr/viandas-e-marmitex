@@ -11,24 +11,26 @@ type TopDebtorsCardProps = {
     loading: boolean;
     error: string | null;
     debtors: CustomerDebtor[];
+    /** Resumo agregado do servidor (a lista vem paginada, top 20). */
+    totalDebtors?: number;
+    totalBalanceCents?: number;
     formatCurrency: (value: number) => string;
 };
 
 const MAX_VISIBLE_DEBTORS = 20;
 
-export function TopDebtorsCard({ loading, error, debtors, formatCurrency }: TopDebtorsCardProps) {
+export function TopDebtorsCard({ loading, error, debtors, totalDebtors, totalBalanceCents, formatCurrency }: TopDebtorsCardProps) {
     const itemsToDisplay = useMemo(() => debtors.slice(0, MAX_VISIBLE_DEBTORS), [debtors]);
-    const totalOutstanding = useMemo(() => {
-        return debtors.reduce((sum, debtor) => sum + debtor.balanceCents, 0);
-    }, [debtors]);
+    const totalOutstanding = totalBalanceCents ?? debtors.reduce((sum, debtor) => sum + debtor.balanceCents, 0);
+    const debtorCount = totalDebtors ?? debtors.length;
 
     return (
         <Card>
             <CardHeader>
                 <CardTitle>Clientes Devedores</CardTitle>
                 <CardDescription>
-                    {debtors.length > 0
-                        ? `${debtors.length} cliente${debtors.length === 1 ? "" : "s"} — ${formatCurrency(totalOutstanding / 100)} em aberto`
+                    {debtorCount > 0
+                        ? `${debtorCount} cliente${debtorCount === 1 ? "" : "s"} — ${formatCurrency(totalOutstanding / 100)} em aberto`
                         : "Nenhum saldo em aberto"}
                 </CardDescription>
             </CardHeader>
@@ -79,9 +81,9 @@ export function TopDebtorsCard({ loading, error, debtors, formatCurrency }: TopD
                                 </div>
                             </div>
                         ))}
-                        {debtors.length > MAX_VISIBLE_DEBTORS && (
+                        {debtorCount > itemsToDisplay.length && (
                             <p className="text-xs text-slate-400 text-center py-3">
-                                +{debtors.length - MAX_VISIBLE_DEBTORS} outros com saldo em aberto
+                                +{debtorCount - itemsToDisplay.length} outros com saldo em aberto
                             </p>
                         )}
                     </div>

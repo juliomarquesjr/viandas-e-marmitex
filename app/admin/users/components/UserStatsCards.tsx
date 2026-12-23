@@ -9,11 +9,12 @@ type UserLike = {
 };
 
 interface UserStatsCardsProps {
-  users: UserLike[];
+  users?: UserLike[];
+  summary?: { total: number; active: number; inactive: number; admins: number; withFacial: number } | null;
 }
 
-export function UserStatsCards({ users }: UserStatsCardsProps) {
-  const stats = {
+export function UserStatsCards({ users = [], summary }: UserStatsCardsProps) {
+  const stats = summary ?? {
     total: users.length,
     active: users.filter((u) => u.status === "active").length,
     inactive: users.filter((u) => u.status === "inactive").length,
