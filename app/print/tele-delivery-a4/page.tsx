@@ -6,9 +6,9 @@ import { Suspense, useEffect, useState } from 'react';
 
 interface TeleDeliverySale {
   id: string;
-  date: string;
+  createdAt: string;
+  customerName: string | null;
   quantity: number;
-  priceCents: number;
   totalCents: number;
 }
 
@@ -19,6 +19,7 @@ interface TeleDeliveryByDay {
 }
 
 interface TeleDeliveryData {
+  productName: string | null;
   summary: {
     totalSales: number;
     totalAmountCents: number;
@@ -26,6 +27,7 @@ interface TeleDeliveryData {
     totalDays: number;
   };
   salesByDay: TeleDeliveryByDay[];
+  sales: TeleDeliverySale[];
   period: {
     startDate: string;
     endDate: string;
@@ -119,16 +121,16 @@ function TeleDeliveryA4Content() {
     });
   };
 
-  const formatDateTime = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('pt-BR', {
+  // Data e hora da venda, sempre em Brasília (ver docs/fuso-horario.md)
+  const formatDateTime = (dateString: string) =>
+    new Date(dateString).toLocaleString('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
       hour: '2-digit',
-      minute: '2-digit'
+      minute: '2-digit',
     });
-  };
 
   if (loading) {
     return <ReportLoading title="Carregando dados de tele entrega..." subtitle="Processando..." />;
@@ -156,6 +158,11 @@ function TeleDeliveryA4Content() {
           <h2 className="text-lg font-semibold text-gray-700 mt-2">
             RELATÓRIO DE TELE ENTREGA
           </h2>
+          {data.productName && (
+            <p className="mt-2 text-base font-semibold text-gray-900">
+              Produto: {data.productName}
+            </p>
+          )}
           <div className="mt-4 text-sm text-gray-600">
             <p>Período: {formatDate(data.period.startDate)} a {formatDate(data.period.endDate)}</p>
           </div>
@@ -225,7 +232,7 @@ function TeleDeliveryA4Content() {
                     TOTAL
                   </td>
                   <td className="py-3 text-right font-semibold text-gray-800">
-                    {data.summary.totalDays}
+                    {data.salesByDay.reduce((sum, day) => sum + day.quantity, 0)}
                   </td>
                   <td className="py-3 text-right font-bold text-gray-900 text-lg">
                     {formatCurrency(data.summary.totalAmountCents)}
@@ -234,6 +241,41 @@ function TeleDeliveryA4Content() {
               </tfoot>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* De quem é cada entrega */}
+      {data.sales.length > 0 && (
+        <div className="p-6 border-t border-gray-200">
+          <h3 className="text-lg font-semibold text-gray-800 mb-4">
+            Entregas por Cliente
+          </h3>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b-2 border-gray-800">
+                <th className="text-left py-2 font-medium text-gray-700">Data e hora</th>
+                <th className="text-left py-2 font-medium text-gray-700">Cliente</th>
+                <th className="text-right py-2 font-medium text-gray-700">Qtd</th>
+                <th className="text-right py-2 font-medium text-gray-700">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.sales.map((sale) => (
+                <tr key={sale.id} className="border-b border-gray-200 break-inside-avoid">
+                  <td className="py-2 pr-4 text-gray-600 whitespace-nowrap">
+                    {formatDateTime(sale.createdAt)}
+                  </td>
+                  <td className="py-2 text-gray-900">
+                    {sale.customerName ?? 'Venda avulsa'}
+                  </td>
+                  <td className="py-2 text-gray-600 text-right">{sale.quantity}</td>
+                  <td className="py-2 pl-4 text-gray-600 text-right font-semibold whitespace-nowrap">
+                    {formatCurrency(sale.totalCents)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
