@@ -7,9 +7,9 @@ import { Suspense, useEffect, useState } from 'react';
 
 interface TeleDeliverySale {
   id: string;
-  date: string;
+  createdAt: string;
+  customerName: string | null;
   quantity: number;
-  priceCents: number;
   totalCents: number;
 }
 
@@ -20,6 +20,7 @@ interface TeleDeliveryByDay {
 }
 
 interface TeleDeliveryData {
+  productName: string | null;
   summary: {
     totalSales: number;
     totalAmountCents: number;
@@ -27,6 +28,7 @@ interface TeleDeliveryData {
     totalDays: number;
   };
   salesByDay: TeleDeliveryByDay[];
+  sales: TeleDeliverySale[];
   period: {
     startDate: string;
     endDate: string;
@@ -149,16 +151,15 @@ function TeleDeliveryThermalContent() {
     });
   };
 
-  const formatDateTime = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('pt-BR', {
+  // Dia e hora da venda, sempre em Brasília (ver docs/fuso-horario.md)
+  const formatDayTime = (dateString: string) =>
+    new Date(dateString).toLocaleString('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
       day: '2-digit',
       month: '2-digit',
-      year: 'numeric',
       hour: '2-digit',
-      minute: '2-digit'
+      minute: '2-digit',
     });
-  };
 
   if (loading) {
     return <ReportLoading title="Carregando dados de tele entrega..." subtitle="Processando..." />;
@@ -194,6 +195,11 @@ function TeleDeliveryThermalContent() {
         <div className="thermal-subtitle">
           RESUMO DE TELE ENTREGA
         </div>
+        {data.productName && (
+          <div className="thermal-subtitle">
+            {data.productName}
+          </div>
+        )}
         <div className="thermal-date">
           {formatDate(data.period.startDate)} a {formatDate(data.period.endDate)}
         </div>
@@ -241,6 +247,29 @@ function TeleDeliveryThermalContent() {
               {index < data.salesByDay.length - 1 && (
                 <div className="thermal-divider"></div>
               )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* De quem é cada entrega */}
+      {data.sales.length > 0 && (
+        <div className="thermal-section">
+          <div className="thermal-section-title">
+            ENTREGAS POR CLIENTE:
+          </div>
+          {data.sales.map((sale) => (
+            <div key={sale.id} className="thermal-transaction">
+              <div className="thermal-description">
+                {sale.customerName ?? 'Venda avulsa'}
+              </div>
+              <div className="thermal-row">
+                <span>{formatDayTime(sale.createdAt)}</span>
+                <span className="thermal-transaction-value">
+                  {sale.quantity > 1 ? `${sale.quantity} x ` : ''}
+                  {formatCurrency(sale.totalCents / sale.quantity)}
+                </span>
+              </div>
             </div>
           ))}
         </div>

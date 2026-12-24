@@ -9,6 +9,15 @@ interface TeleDeliveryByDay {
   totalCents: number;
 }
 
+// Uma linha por entrega: é o que diz de qual cliente ela é
+interface TeleDeliverySale {
+  id: string;
+  createdAt: string;
+  customerName: string | null; // null = venda avulsa
+  quantity: number;
+  totalCents: number;
+}
+
 export async function GET(request: NextRequest) {
   const auth = await requireStaff();
   if ('error' in auth) return auth.error;
@@ -54,9 +63,10 @@ export async function GET(request: NextRequest) {
 
     // Agregação por dia NO BANCO (antes baixava todos os pedidos+itens do
     // período e somava no servidor de aplicação).
-    const rows = await prisma.$queryRaw<
-      { date: string; quantity: bigint | number; total: bigint | number; sales: bigint | number }[]
-    >`
+    const [rows, items, product] = await Promise.all([
+      prisma.$queryRaw<
+        { date: string; quantity: bigint | number; total: bigint | number; sales: bigint | number }[]
+      >`
       SELECT
         TO_CHAR(DATE_TRUNC('day', o."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo'), 'YYYY-MM-DD') AS date,
         COALESCE(SUM(oi.quantity), 0) AS quantity,
@@ -67,7 +77,28 @@ export async function GET(request: NextRequest) {
       WHERE oi."productId" = ${productId}
         AND o."createdAt" >= ${start} AND o."createdAt" <= ${end}
       GROUP BY DATE_TRUNC('day', o."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo')
-      ORDER BY date ASC`;
+      ORDER BY date ASC`,
+      // Limitado pelo teto de período acima e só com os campos que o relatório imprime
+      prisma.orderItem.findMany({
+        where: { productId, order: { createdAt: { gte: start, lte: end } } },
+        orderBy: { order: { createdAt: 'asc' } },
+        select: {
+          id: true,
+          quantity: true,
+          priceCents: true,
+          order: { select: { createdAt: true, customer: { select: { name: true } } } },
+        },
+      }),
+      prisma.product.findUnique({ where: { id: productId }, select: { name: true } }),
+    ]);
+
+    const sales: TeleDeliverySale[] = items.map((item) => ({
+      id: item.id,
+      createdAt: item.order.createdAt.toISOString(),
+      customerName: item.order.customer?.name ?? null,
+      quantity: item.quantity,
+      totalCents: item.quantity * item.priceCents,
+    }));
 
     const salesByDay: TeleDeliveryByDay[] = rows.map((row) => ({
       date: row.date,
@@ -80,6 +111,7 @@ export async function GET(request: NextRequest) {
     const totalDays = salesByDay.length;
 
     return NextResponse.json({
+      productName: product?.name ?? null,
       summary: {
         totalSales,
         totalAmountCents,
@@ -87,6 +119,7 @@ export async function GET(request: NextRequest) {
         totalDays,
       },
       salesByDay,
+      sales,
       period: {
         startDate,
         endDate,
