@@ -1,18 +1,19 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Figtree } from "next/font/google";
+import localFont from "next/font/local";
 import { CustomerShell } from "./components/CustomerShell";
 import "./customer.css";
 
-const display = Bricolage_Grotesque({
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
+// Fontes no projeto, e não em next/font/google: ver app/fonts/README.md
+const display = localFont({
+  src: "../fonts/bricolage-grotesque-latin.woff2",
+  weight: "500 800",
   variable: "--font-bricolage",
   display: "swap",
 });
 
-const body = Figtree({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+const body = localFont({
+  src: "../fonts/figtree-latin.woff2",
+  weight: "400 700",
   variable: "--font-figtree",
   display: "swap",
 });
