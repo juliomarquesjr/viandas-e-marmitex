@@ -21,6 +21,9 @@ interface TeleDeliverySummaryModalProps {
   onOpenChange: (open: boolean) => void;
 }
 
+// Tele que já vem marcada ao abrir a janela
+const DEFAULT_PRODUCT_NAME = "tele entrega";
+
 function SectionDivider({ label }: { label: string }) {
   return (
     <div className="flex items-center gap-3 pt-1">
@@ -63,7 +66,9 @@ export function TeleDeliverySummaryModal({
         if (data.data && data.data.length > 0) {
           const saved = sessionStorage.getItem(PRODUCT_SESSION_KEY);
           const validSaved = saved && data.data.some((p: any) => p.id === saved);
-          setSelectedProductId(validSaved ? saved : data.data[0].id);
+          // A lista vem da mais nova para a mais antiga: sem isto a "Tele entrega II" abria marcada
+          const standard = data.data.find((p: any) => p.name.trim().toLowerCase() === DEFAULT_PRODUCT_NAME);
+          setSelectedProductId(validSaved ? saved : (standard ?? data.data[0]).id);
         }
       } catch (error) {
         console.error("Erro ao carregar produtos:", error);
