@@ -1,4 +1,5 @@
 import { requireAdmin, requireStaff } from '@/lib/staff-session';
+import { enabledUserIds, forgetDevices } from '@/lib/two-factor/service';
 import { paginationMeta, parsePagination } from '@/lib/pagination';
 import prisma from '@/lib/prisma';
 import bcrypt from "bcryptjs";
@@ -56,9 +57,13 @@ export async function GET(request: Request) {
       prisma.user.count({ where })
     ]);
     
+    // Quem usa a verificação em duas etapas só interessa (e só aparece) para o administrador
+    const withTwoFactor = auth.staff.role === 'admin' ? await enabledUserIds(users.map((user) => user.id)) : null;
+
     return NextResponse.json({
       data: users.map(user => ({
         ...user,
+        ...(withTwoFactor ? { twoFactorEnabled: withTwoFactor.has(user.id) } : {}),
         status: user.active ? 'active' : 'inactive',
         createdAt: user.createdAt.toISOString(),
         updatedAt: user.updatedAt.toISOString()
@@ -256,6 +261,9 @@ export async function PUT(request: Request) {
       data: updateData,
       select: USER_SELECT,
     });
+
+    // Senha nova: todo dispositivo lembrado volta a pedir a verificação em duas etapas
+    if (password) await forgetDevices(id);
     
     return NextResponse.json({
       ...user,

@@ -13,6 +13,7 @@ service postgresql start
 
 ## Cuidados
 
+- Produção é o projeto Neon **Viandas** (`young-snow-24157304`): somente leitura. O de testes é **Viandas Testes** (`plain-sound-57002680`). Detalhes em `docs/bancos-de-dados.md`.
 - Nunca rode migrations, seeds ou testes contra um banco que não seja `localhost`. Confira o `DATABASE_URL` antes.
 - Os seeds e o `tsx` não leem o `.env`: `set -a; . ./.env; set +a; npm run seed:all`.
 - `next build` com `NEXT_DIST_DIR` altera o `tsconfig.json`. Não faça commit dessa mudança.

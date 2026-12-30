@@ -7,6 +7,7 @@ import { Menu } from "lucide-react";
 import { SidebarProvider, ModernSidebar, MobileSidebar, HeaderActions } from "./components/layout";
 import { AdminChromeProvider, useAdminChrome } from "./components/layout/AdminChromeProvider";
 import { AdminThemeProvider } from "./components/layout/AdminThemeProvider";
+import { TwoFactorNotice } from "./components/layout/TwoFactorNotice";
 import { Button } from "@/app/components/ui/button";
 import RoAssistant from "./components/ro-assistant";
 import { NotificationsProvider, useNotificationsContext } from "./components/notifications/NotificationsProvider";
@@ -118,6 +119,7 @@ function AdminShell({ children }: { children: React.ReactNode }) {
               <HeaderActions />
             </header>
             )}
+            {!immersive && userRole === "admin" && <TwoFactorNotice />}
 
             {/* Page Content */}
             <main

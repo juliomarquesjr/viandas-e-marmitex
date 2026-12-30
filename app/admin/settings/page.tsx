@@ -4,7 +4,7 @@ import { PageHeader } from "@/app/admin/components/layout/PageHeader";
 import { useToast } from "@/app/components/Toast";
 import { Button } from "@/app/components/ui/button";
 import { ConfigFormData, useSystemConfig } from "@/app/hooks/useSystemConfig";
-import { AlertCircle, Building2, Loader2, Mail, MessageCircle, Phone, QrCode, RefreshCw, Save, Settings, ShoppingBag, Sparkles } from "lucide-react";
+import { AlertCircle, Building2, Loader2, Mail, MessageCircle, Phone, QrCode, RefreshCw, Save, Settings, ShieldCheck, ShoppingBag, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BrandingCard } from "./components/BrandingCard";
 import { ContactCard } from "./components/ContactCard";
@@ -12,6 +12,7 @@ import { EmailCard } from "./components/EmailCard";
 import { OnlineOrderingTab } from "./components/OnlineOrderingTab";
 import { PaymentCard } from "./components/PaymentCard";
 import { RoTab } from "./components/RoTab";
+import { SecurityTab } from "./components/SecurityTab";
 import { SettingsPageSkeleton } from "./components/SettingsPageSkeleton";
 import { WhatsAppTab } from "./components/WhatsAppTab";
 
@@ -65,6 +66,13 @@ const navItems = [
     fullDescription: 'Ligue, desligue e ajuste o assistente que responde sobre clientes, vendas e pedidos',
     icon: Sparkles,
   },
+  {
+    id: 'security' as const,
+    label: 'Segurança',
+    shortDescription: 'Duas etapas no login',
+    fullDescription: 'Defina quando a verificação em duas etapas é obrigatória',
+    icon: ShieldCheck,
+  },
 ];
 
 type SectionId = typeof navItems[number]['id'];
@@ -78,6 +86,7 @@ const TAB_SLUGS: Record<SectionId, string> = {
   online: 'pedidos-online',
   whatsapp: 'whatsapp',
   ro: 'assistente-ro',
+  security: 'seguranca',
 };
 
 function sectionFromUrl(): SectionId | null {
@@ -174,7 +183,7 @@ export default function SettingsPage() {
         description="Geral, contato e marca do sistema"
         icon={Settings}
         actions={
-          activeSection === 'online' || activeSection === 'whatsapp' || activeSection === 'ro' ? undefined : (
+          activeSection === 'online' || activeSection === 'whatsapp' || activeSection === 'ro' || activeSection === 'security' ? undefined : (
           <Button size="sm" onClick={handleSave} disabled={saving}>
             {saving ? (
               <><RefreshCw className="h-4 w-4 mr-2 animate-spin" />Salvando...</>
@@ -300,6 +309,7 @@ export default function SettingsPage() {
                 )}
                 {activeSection === "whatsapp" && <WhatsAppTab active />}
                 {activeSection === "ro" && <RoTab />}
+                {activeSection === "security" && <SecurityTab />}
                 {onlineVisited && (
                   <div hidden={activeSection !== "online"}>
                     <OnlineOrderingTab active={activeSection === "online"} />

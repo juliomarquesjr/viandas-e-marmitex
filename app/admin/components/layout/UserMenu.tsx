@@ -10,11 +10,13 @@ import {
   LogOut,
   Printer,
   ScanBarcode,
+  ShieldCheck,
   ShoppingCart,
   User,
 } from "lucide-react";
 import { ExpenseInvoiceLookupDialog } from "@/app/admin/expenses/components/ExpenseInvoiceLookupDialog";
 import { CalculatorModal } from "@/app/components/CalculatorModal";
+import { TwoFactorDialog } from "@/app/components/two-factor/TwoFactorDialog";
 import { UserFormDialog } from "@/app/components/UserFormDialog";
 import { useToast } from "@/app/components/Toast";
 import { isDesktopRuntime } from "@/lib/runtime/capabilities";
@@ -44,6 +46,7 @@ export function UserMenu() {
   const { showToast } = useToast();
   const [open, setOpen] = React.useState(false);
   const [profileOpen, setProfileOpen] = React.useState(false);
+  const [twoFactorOpen, setTwoFactorOpen] = React.useState(false);
   const [printManagerOpen, setPrintManagerOpen] = React.useState(false);
   const [desktopRuntime, setDesktopRuntime] = React.useState(false);
   const menuRef = React.useRef<HTMLDivElement>(null);
@@ -232,6 +235,18 @@ export function UserMenu() {
                 Meu Perfil
               </button>
 
+              <button
+                className="flex w-full items-center gap-3 px-4 py-2 text-left text-sm text-[color:var(--foreground)] transition-colors hover:bg-[color:var(--muted)]"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  setTwoFactorOpen(true);
+                }}
+              >
+                <ShieldCheck className="h-4 w-4 shrink-0 text-slate-400" />
+                Verificação em duas etapas
+              </button>
+
               {canManageDesktopPrinting && (
                 <button
                   className="flex w-full items-center gap-3 px-4 py-2 text-sm text-[color:var(--foreground)] transition-colors hover:bg-[color:var(--muted)]"
@@ -279,6 +294,8 @@ export function UserMenu() {
         onSubmit={handleProfileSubmit}
         user={profileOpen ? sessionUserForForm : null}
       />
+
+      <TwoFactorDialog open={twoFactorOpen} onOpenChange={setTwoFactorOpen} />
 
       <DesktopPrintManagerDialog
         open={printManagerOpen}

@@ -14,6 +14,7 @@ import {
   MoreVertical,
   Edit,
   Trash2,
+  ShieldOff,
   Mail,
   ScanFace,
   ChevronsLeft,
@@ -31,6 +32,7 @@ export type UserGridItem = {
   status: "active" | "inactive";
   imageUrl?: string;
   facialImageUrl?: string;
+  twoFactorEnabled?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -44,11 +46,13 @@ function CardActionsMenu({
   onEdit,
   onDelete,
   onFacialCapture,
+  onResetTwoFactor,
 }: {
   user: UserGridItem;
   onEdit: () => void;
   onDelete: () => void;
   onFacialCapture: () => void;
+  onResetTwoFactor?: () => void;
 }) {
   const [open, setOpen] = React.useState(false);
 
@@ -98,6 +102,20 @@ function CardActionsMenu({
           <Edit className="h-4 w-4 mr-2 text-slate-400" />
           Editar
         </button>
+        {onResetTwoFactor && (
+          <button
+            type="button"
+            className="flex items-center w-full whitespace-nowrap px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen(false);
+              onResetTwoFactor();
+            }}
+          >
+            <ShieldOff className="h-4 w-4 mr-2 text-slate-400" />
+            Redefinir duas etapas
+          </button>
+        )}
         <button
           type="button"
           className="flex items-center w-full whitespace-nowrap px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-sm"
@@ -124,8 +142,10 @@ function UserCard({
   onEdit,
   onDelete,
   onFacialCapture,
+  onResetTwoFactor,
 }: {
   user: UserGridItem;
+  onResetTwoFactor?: () => void;
   onEdit: (user: UserGridItem) => void;
   onDelete: (id: string) => void;
   onFacialCapture: (user: UserGridItem) => void;
@@ -142,6 +162,7 @@ function UserCard({
           onEdit={() => onEdit(user)}
           onDelete={() => onDelete(user.id)}
           onFacialCapture={() => onFacialCapture(user)}
+          onResetTwoFactor={onResetTwoFactor}
         />
       </div>
 
@@ -197,6 +218,8 @@ export interface UserGridViewProps {
   onEdit: (user: UserGridItem) => void;
   onDelete: (id: string) => void;
   onFacialCapture: (user: UserGridItem) => void;
+  canResetTwoFactor: (user: UserGridItem) => boolean;
+  onResetTwoFactor: (user: UserGridItem) => void;
   pagination: {
     page: number;
     pageSize: number;
@@ -212,6 +235,8 @@ export function UserGridView({
   onEdit,
   onDelete,
   onFacialCapture,
+  canResetTwoFactor,
+  onResetTwoFactor,
   pagination,
   emptyMessage = "Nenhum usuário encontrado",
 }: UserGridViewProps) {
@@ -242,6 +267,7 @@ export function UserGridView({
             onEdit={onEdit}
             onDelete={onDelete}
             onFacialCapture={onFacialCapture}
+            onResetTwoFactor={canResetTwoFactor(user) ? () => onResetTwoFactor(user) : undefined}
           />
         ))}
       </div>
