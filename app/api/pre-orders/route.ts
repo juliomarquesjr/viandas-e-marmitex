@@ -24,6 +24,7 @@ import {
   validateWeightKg,
   weightPriceCents,
 } from '@/lib/weight';
+import { saleTotals } from '@/lib/sales/pricing';
 import { getServerSession } from 'next-auth';
 import { NextResponse } from 'next/server';
 
@@ -492,9 +493,9 @@ export async function POST(request: Request) {
     
     const { itemsData, subtotalCents } = normalized;
     
-    const discountCents = body.discountCents || 0;
-    const deliveryFeeCents = body.deliveryFeeCents || 0;
-    const totalCents = subtotalCents - discountCents + deliveryFeeCents;
+    const totals = saleTotals(subtotalCents, body.discountCents, body.deliveryFeeCents, itemsData.length);
+    if ('error' in totals) return NextResponse.json({ error: totals.error }, { status: 400 });
+    const { discountCents, deliveryFeeCents, totalCents } = totals;
     const notifyCustomer = await wantsNotice(body.notifyCustomer, body.customerId);
     
     // Criar pré-pedido já reservando o estoque: o PDV passa a ver só o que sobra.
@@ -816,9 +817,9 @@ export async function PUT(request: Request) {
     
     const { itemsData, subtotalCents } = normalized;
     
-    const discountCents = body.discountCents || 0;
-    const deliveryFeeCents = body.deliveryFeeCents || 0;
-    const totalCents = subtotalCents - discountCents + deliveryFeeCents;
+    const totals = saleTotals(subtotalCents, body.discountCents, body.deliveryFeeCents, itemsData.length);
+    if ('error' in totals) return NextResponse.json({ error: totals.error }, { status: 400 });
+    const { discountCents, deliveryFeeCents, totalCents } = totals;
     
     // Pedido do cliente aguardando resposta não é editado: o admin aceita ou recusa antes
     const current = await prisma.preOrder.findUnique({ where: { id: body.id }, select: { source: true, approval: true, customerId: true, notifyCustomer: true } });
