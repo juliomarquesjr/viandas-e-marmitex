@@ -1,6 +1,17 @@
 import { Client } from 'pg';
 
+/** Backup de um instante só: vendas feitas durante a cópia não a deixam pela metade. */
 export async function generateBackupContent(client: Client): Promise<string> {
+  await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  try {
+    await client.query('SET LOCAL search_path TO public');
+    return await dumpDatabase(client);
+  } finally {
+    await client.query('ROLLBACK');
+  }
+}
+
+async function dumpDatabase(client: Client): Promise<string> {
   const now = new Date();
   let content = '';
 
@@ -49,6 +60,7 @@ export async function generateBackupContent(client: Client): Promise<string> {
       AND rc.constraint_schema = tc.table_schema
     WHERE tc.constraint_type = 'FOREIGN KEY'
       AND tc.table_schema = 'public'
+    ORDER BY tc.table_name, tc.constraint_name, kcu.ordinal_position
   `);
 
   const dependencies = new Map<string, Set<string>>();
@@ -134,64 +146,24 @@ export async function generateBackupContent(client: Client): Promise<string> {
     content += `\n--\n-- Table: ${tableName}\n--\n\n`;
     content += `DROP TABLE IF EXISTS "${tableName}" CASCADE;\n\n`;
 
+    // format_type devolve o tipo como o Postgres o escreve (listas "integer[]", enums, precisão...)
     const columnsResult = await client.query(`
       SELECT
-        column_name,
-        data_type,
-        udt_name,
-        character_maximum_length,
-        numeric_precision,
-        numeric_scale,
-        is_nullable,
-        column_default
-      FROM information_schema.columns
-      WHERE table_schema = 'public' AND table_name = $1
-      ORDER BY ordinal_position
+        a.attname AS column_name,
+        format_type(a.atttypid, a.atttypmod) AS type_def,
+        a.attnotnull AS not_null,
+        pg_get_expr(d.adbin, d.adrelid) AS column_default
+      FROM pg_attribute a
+      LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+      WHERE a.attrelid = format('public.%I', $1::text)::regclass
+        AND a.attnum > 0 AND NOT a.attisdropped
+      ORDER BY a.attnum
     `, [tableName]);
 
     if (columnsResult.rows.length > 0) {
       const columnDefs = columnsResult.rows.map((col: any) => {
-        let typeDef = '';
-
-        if (col.data_type === 'USER-DEFINED') {
-          // FIX #1: aspas duplas obrigatórias para preservar o case do ENUM (ex: "PaymentMethod")
-          typeDef = `"${col.udt_name}"`;
-        } else {
-          switch (col.data_type) {
-            case 'character varying':
-              typeDef = col.character_maximum_length
-                ? `VARCHAR(${col.character_maximum_length})`
-                : 'VARCHAR';
-              break;
-            case 'character':
-              typeDef = col.character_maximum_length
-                ? `CHAR(${col.character_maximum_length})`
-                : 'CHAR';
-              break;
-            case 'numeric':
-              if (col.numeric_precision != null && col.numeric_scale != null) {
-                typeDef = `NUMERIC(${col.numeric_precision},${col.numeric_scale})`;
-              } else if (col.numeric_precision != null) {
-                typeDef = `NUMERIC(${col.numeric_precision})`;
-              } else {
-                typeDef = 'NUMERIC';
-              }
-              break;
-            case 'integer': typeDef = 'INTEGER'; break;
-            case 'bigint': typeDef = 'BIGINT'; break;
-            case 'boolean': typeDef = 'BOOLEAN'; break;
-            case 'text': typeDef = 'TEXT'; break;
-            case 'timestamp without time zone': typeDef = 'TIMESTAMP'; break;
-            case 'timestamp with time zone': typeDef = 'TIMESTAMPTZ'; break;
-            case 'jsonb': typeDef = 'JSONB'; break;
-            case 'json': typeDef = 'JSON'; break;
-            case 'uuid': typeDef = 'UUID'; break;
-            default: typeDef = col.data_type.toUpperCase();
-          }
-        }
-
-        let colDef = `"${col.column_name}" ${typeDef}`;
-        if (col.is_nullable === 'NO') colDef += ' NOT NULL';
+        let colDef = `"${col.column_name}" ${col.type_def}`;
+        if (col.not_null) colDef += ' NOT NULL';
         if (col.column_default) colDef += ` DEFAULT ${col.column_default.trim()}`;
         return colDef;
       });
@@ -208,41 +180,40 @@ export async function generateBackupContent(client: Client): Promise<string> {
       content += `CREATE TABLE "${tableName}" (\n  ${columnDefs.join(',\n  ')}\n);\n\n`;
     }
 
-    const countResult = await client.query(`SELECT COUNT(*) as count FROM "${tableName}"`);
-    const rowCount = parseInt(countResult.rows[0].count);
+    // Cada valor sai como o texto do próprio Postgres: vale para listas, JSON, datas e números,
+    // sem passar pela conversão do Node (que mudaria datas conforme o fuso do servidor).
+    const columns = columnsResult.rows.map((col: any) => col.column_name as string);
+    const dataResult = await client.query({
+      text: `SELECT ${columns.map((c) => `"${c}"::text`).join(', ')} FROM "public"."${tableName}"`,
+      rowMode: 'array',
+    });
 
-    if (rowCount > 0) {
+    if (dataResult.rows.length > 0) {
       content += `--\n-- Data for table ${tableName}\n--\n\n`;
-
-      const colsResult = await client.query(`
-        SELECT column_name
-        FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = $1
-        ORDER BY ordinal_position
-      `, [tableName]);
-
-      const columns = colsResult.rows.map((r: any) => r.column_name as string);
-      const columnNames = columns.map(c => `"${c}"`).join(', ');
-
+      const columnNames = columns.map((c) => `"${c}"`).join(', ');
       const batchSize = 500;
-      for (let offset = 0; offset < rowCount; offset += batchSize) {
-        const dataResult = await client.query(
-          `SELECT * FROM "${tableName}" LIMIT $1 OFFSET $2`,
-          [batchSize, offset]
-        );
-
-        if (dataResult.rows.length > 0) {
-          content += `INSERT INTO "${tableName}" (${columnNames}) VALUES\n`;
-
-          const values = dataResult.rows.map((row: any, idx: number) => {
-            const rowValues = columns.map(col => serializeValue(row[col])).join(', ');
-            return `(${rowValues})${idx < dataResult.rows.length - 1 ? ',' : ';'}`;
-          }).join('\n');
-
-          content += values + '\n\n';
-        }
+      for (let offset = 0; offset < dataResult.rows.length; offset += batchSize) {
+        const values = (dataResult.rows as unknown as (string | null)[][])
+          .slice(offset, offset + batchSize)
+          .map((row) => `(${row.map(serializeText).join(', ')})`)
+          .join(',\n');
+        content += `INSERT INTO "${tableName}" (${columnNames}) VALUES\n${values};\n\n`;
       }
     }
+  }
+
+  // Regras CHECK criadas nas migrations (ex.: horário válido da janela de pedidos)
+  content += `\n--\n-- Checks\n--\n\n`;
+  const checksResult = await client.query(`
+    SELECT rel.relname AS table_name, con.conname AS name, pg_get_constraintdef(con.oid) AS def
+    FROM pg_constraint con
+    JOIN pg_class rel ON rel.oid = con.conrelid
+    WHERE con.connamespace = 'public'::regnamespace AND con.contype = 'c'
+    ORDER BY 1, 2
+  `);
+  for (const check of checksResult.rows) {
+    if (!tables.includes(check.table_name)) continue;
+    content += `ALTER TABLE "${check.table_name}" ADD CONSTRAINT "${check.name}" ${check.def};\n`;
   }
 
   content += `\n--\n-- Foreign Keys\n--\n\n`;
@@ -268,6 +239,7 @@ export async function generateBackupContent(client: Client): Promise<string> {
     FROM pg_indexes
     WHERE schemaname = 'public'
     AND indexname NOT LIKE '%_pkey'
+    ORDER BY indexname
   `);
 
   for (const index of indexesResult.rows) {
@@ -277,28 +249,9 @@ export async function generateBackupContent(client: Client): Promise<string> {
   return content;
 }
 
-function serializeValue(value: unknown): string {
-  if (value === null || value === undefined) return 'NULL';
-
-  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
-
-  if (typeof value === 'number') return String(value);
-
-  if (value instanceof Date) return `'${value.toISOString()}'`;
-
-  if (typeof value === 'string') {
-    // FIX #2: com standard_conforming_strings = on, backslash é literal.
-    // Apenas aspas simples precisam ser escapadas (dobradas).
-    return `'${value.replace(/'/g, "''")}'`;
-  }
-
-  if (typeof value === 'object') {
-    const json = JSON.stringify(value);
-    // FIX #2: mesmo para JSON, apenas escapar aspas simples
-    return `'${json.replace(/'/g, "''")}'`;
-  }
-
-  return `'${String(value).replace(/'/g, "''")}'`;
+/** Com standard_conforming_strings = on, a barra invertida é literal: só a aspa simples é dobrada. */
+function serializeText(value: string | null): string {
+  return value === null ? 'NULL' : `'${value.replace(/'/g, "''")}'`;
 }
 
 export function topologicalSort(tables: string[], dependencies: Map<string, Set<string>>): string[] {
