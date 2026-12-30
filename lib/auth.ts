@@ -1,3 +1,4 @@
+import prisma from "@/lib/prisma";
 import NextAuth, { DefaultSession } from "next-auth"
 import CredentialsProvider from "next-auth/providers/credentials"
 import { AuthOptions } from "next-auth"
