@@ -239,3 +239,82 @@ test('headers de segurança na resposta', async () => {
   assert.ok((res.headers.get('content-security-policy') ?? '').includes("frame-ancestors 'none'"));
   assert.equal(res.headers.get('x-powered-by'), null);
 });
+
+// ---------------------------------------------------------------------------
+// Cargo da sessão: o navegador não pode escolher o próprio cargo
+// ---------------------------------------------------------------------------
+test('PDV não vira admin atualizando a própria sessão', async () => {
+  const j = await loginStaff(EMAILS.pdv);
+  const update = async (user: object) => {
+    const { csrfToken } = await (await j.f('/api/auth/csrf')).json();
+    return (await j.f('/api/auth/session', json('POST', { csrfToken, data: { user } }))).json();
+  };
+  const forged = await update({ role: 'admin', id: 'outro', email: 'outro@example.com', name: 'Outro' });
+  assert.equal(forged.user.role, 'pdv');
+  assert.equal(forged.user.id, pdvId);
+  assert.equal(forged.user.email, EMAILS.pdv);
+  assert.equal((await j.f('/api/config')).status, 401);
+
+  // O uso legítimo continua: mudou no banco, a sessão acompanha
+  await prisma.user.update({ where: { id: pdvId }, data: { name: 'QA PDV Renomeado' } });
+  assert.equal((await update({})).user.name, 'QA PDV Renomeado');
+});
+
+// ---------------------------------------------------------------------------
+// Vendas: preço, desconto e forma de pagamento são decididos pelo servidor
+// ---------------------------------------------------------------------------
+test('venda no PDV: valores válidos entram, adulterados são recusados', async (t) => {
+  const tag = `qa-venda-${Date.now()}`;
+  const unit = await prisma.product.create({ data: { name: tag, priceCents: 2000, stockEnabled: true, stock: 10 } });
+  const kg = await prisma.product.create({ data: { name: `${tag}-kg`, priceCents: 0, pricePerKgCents: 6990 } });
+  const customer = await prisma.customer.findUniqueOrThrow({ where: { email: EMAILS.cliente } });
+  t.after(async () => {
+    const ids = { in: [unit.id, kg.id] };
+    const orders = await prisma.orderItem.findMany({ where: { productId: ids }, select: { orderId: true } });
+    await prisma.orderItem.deleteMany({ where: { productId: ids } });
+    await prisma.order.deleteMany({ where: { id: { in: orders.map((o) => o.orderId) } } });
+    await prisma.product.deleteMany({ where: { id: ids } });
+  });
+  const item = { productId: unit.id, quantity: 2, priceCents: 2000 };
+  const sell = (body: object) => pdv.f('/api/orders', json('POST', { items: [item], paymentMethod: 'cash', ...body }));
+
+  const ok = await sell({
+    items: [item, { productId: kg.id, quantity: 1, priceCents: 2447, weightKg: 0.35 }],
+    discountCents: 447, cashReceivedCents: 10000, changeCents: 999999,
+  });
+  assert.equal(ok.status, 200);
+  const order = await ok.json();
+  assert.equal(order.totalCents, 6000);
+  assert.equal(order.changeCents, 4000);
+
+  const cheap = await sell({ items: [{ ...item, priceCents: 1 }] });
+  assert.equal(cheap.status, 409);
+  const refused = await cheap.json();
+  assert.equal(refused.code, 'PRICE_CHANGED');
+  assert.equal(refused.products[0].priceCents, 2000);
+
+  for (const [name, body] of Object.entries({
+    'desconto maior que a venda': { discountCents: 4500 },
+    'desconto negativo': { discountCents: -100 },
+    'quantidade negativa': { items: [{ ...item, quantity: -1 }] },
+    'sem itens': { items: [] },
+    'pagamento de ficha': { paymentMethod: 'ficha_payment', customerId: customer.id },
+    'sem forma de pagamento': { paymentMethod: null },
+    'ficha sem cliente': { paymentMethod: 'invoice' },
+    'acima do estoque': { items: [{ ...item, quantity: 9 }] },
+  })) {
+    assert.equal((await sell(body)).status, 400, name);
+  }
+  assert.equal((await pdv.f('/api/pre-orders', json('POST', { items: [item], discountCents: 4500 }))).status, 400);
+
+  // Só a venda válida existe e só ela baixou o estoque
+  assert.equal(await prisma.orderItem.count({ where: { productId: unit.id } }), 1);
+  assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: unit.id } })).stock, 8);
+
+  // Mudar o status quita a ficha: só o administrador
+  const credit = await (await sell({ paymentMethod: 'invoice', customerId: customer.id })).json();
+  assert.equal(credit.status, 'pending');
+  assert.equal((await pdv.f('/api/orders', json('PUT', { id: credit.id, status: 'confirmed' }))).status, 403);
+  assert.equal((await admin.f('/api/orders', json('PUT', { id: credit.id, status: 'inventado' }))).status, 400);
+  assert.equal((await admin.f('/api/orders', json('PUT', { id: credit.id, status: 'confirmed' }))).status, 200);
+});

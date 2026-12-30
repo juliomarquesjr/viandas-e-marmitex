@@ -117,6 +117,8 @@ export default function PDVPage() {
     selectedCustomer: customerHook.selectedCustomer,
     session,
     fetchProducts,
+    setCart: cartHook.setCart,
+    showErrorToast,
     clearCart: cartHook.clearCart,
     resetDiscount: discountHook.resetDiscount,
     setDiscountOpen: discountHook.setDiscountOpen,

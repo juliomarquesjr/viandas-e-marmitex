@@ -1,4 +1,5 @@
-import { requireStaff } from '@/lib/staff-session';
+import { requireAdmin, requireStaff } from '@/lib/staff-session';
+import { ORDER_STATUSES, isSalePaymentMethod, parseCents, priceSaleItems, saleTotals } from '@/lib/sales/pricing';
 import { paginationMeta, parsePagination } from '@/lib/pagination';
 import { authOptions } from '@/lib/auth';
 import prisma from '@/lib/prisma';
@@ -173,16 +174,35 @@ export async function POST(request: Request) {
     
     const body = await request.json();
     
-    // Validação básica
-    if (!body.items || body.items.length === 0) {
-      return NextResponse.json(
-        { error: 'Order must have at least one item' },
-        { status: 400 }
-      );
+    if (!isSalePaymentMethod(body.paymentMethod)) {
+      return NextResponse.json({ error: 'Informe uma forma de pagamento válida.' }, { status: 400 });
     }
-    
+    // Ficha é dívida de alguém: sem cliente, não há de quem cobrar depois
+    if (body.paymentMethod === 'invoice' && !body.customerId) {
+      return NextResponse.json({ error: 'Vender na ficha exige um cliente.' }, { status: 400 });
+    }
+
+    // Preço sempre do cadastro, nunca do que a tela mandou (ver lib/sales/pricing.ts)
+    const requested: unknown[] = Array.isArray(body.items) ? body.items : [];
+    const productIds = requested.map((item: any) => item?.productId).filter((id) => typeof id === 'string');
+    const products = await prisma.product.findMany({
+      where: { id: { in: productIds } },
+      select: { id: true, name: true, priceCents: true, pricePerKgCents: true },
+    });
+    const priced = priceSaleItems(requested, new Map(products.map((p) => [p.id, p])));
+    if ('error' in priced) {
+      return priced.priceChanges
+        ? NextResponse.json({ error: priced.error, code: 'PRICE_CHANGED', products: priced.priceChanges }, { status: 409 })
+        : NextResponse.json({ error: priced.error }, { status: 400 });
+    }
+    const { items: itemsData, subtotalCents } = priced;
+
+    const totals = saleTotals(subtotalCents, body.discountCents, body.deliveryFeeCents, itemsData.length);
+    if ('error' in totals) return NextResponse.json({ error: totals.error }, { status: 400 });
+    const { discountCents, deliveryFeeCents, totalCents } = totals;
+
     // Verificar estoque antes de criar o pedido
-    for (const item of body.items) {
+    for (const item of itemsData) {
       const product = await prisma.product.findUnique({
         where: { id: item.productId },
         select: { 
@@ -203,60 +223,23 @@ export async function POST(request: Request) {
       if (product.stockEnabled && product.stock !== null) {
         if (product.stock < item.quantity) {
           return NextResponse.json(
-            { error: `Insufficient stock for product: ${product.name}` },
+            { error: `Estoque insuficiente para "${product.name}".` },
             { status: 400 }
           );
         }
       }
     }
     
-    // Buscar produtos que precisam de cálculo de peso
-    const productIds = body.items.map((item: any) => item.productId);
-    const products = await prisma.product.findMany({
-      where: { id: { in: productIds } },
-      select: { id: true, pricePerKgCents: true }
-    });
-    const productsMap = new Map(products.map(p => [p.id, p]));
-
-    // Calcular totais
-    let subtotalCents = 0;
-    const itemsData = await Promise.all(body.items.map(async (item: any) => {
-      // Se o item tiver peso (weightKg), calcular preço baseado no peso
-      let itemPriceCents = item.priceCents;
-      if (item.weightKg && item.weightKg > 0) {
-        const product = productsMap.get(item.productId);
-        
-        if (product && product.pricePerKgCents) {
-          // Calcular: preço por quilo * peso (convertido para centavos)
-          itemPriceCents = Math.round(parseFloat(product.pricePerKgCents.toString()) * parseFloat(item.weightKg.toString()));
-        }
-      }
-      
-      const itemTotal = itemPriceCents * item.quantity;
-      subtotalCents += itemTotal;
-      
-      return {
-        productId: item.productId,
-        quantity: item.quantity,
-        priceCents: itemPriceCents,
-        weightKg: item.weightKg ? parseFloat(item.weightKg.toString()) : null
-      };
-    }));
-    
-    const discountCents = body.discountCents || 0;
-    const deliveryFeeCents = body.deliveryFeeCents || 0;
-    const totalCents = subtotalCents - discountCents + deliveryFeeCents;
-    
     // Determinar status baseado no método de pagamento
     const status = body.paymentMethod === 'invoice' ? 'pending' : 'confirmed';
     
     // Preparar dados adicionais de pagamento
     const additionalData: any = {};
-    if (body.cashReceivedCents !== undefined) {
-      additionalData.cashReceivedCents = body.cashReceivedCents;
-    }
-    if (body.changeCents !== undefined) {
-      additionalData.changeCents = body.changeCents;
+    if (body.paymentMethod === 'cash' && body.cashReceivedCents !== undefined) {
+      const received = parseCents(body.cashReceivedCents);
+      if (received === null) return NextResponse.json({ error: 'Valor recebido inválido.' }, { status: 400 });
+      additionalData.cashReceivedCents = received;
+      additionalData.changeCents = Math.max(0, received - totalCents);
     }
     
     // Se uma data customizada foi fornecida (apenas para admins), usar ela: meio-dia em Brasília
@@ -281,7 +264,7 @@ export async function POST(request: Request) {
           discountCents,
           deliveryFeeCents,
           totalCents,
-          paymentMethod: body.paymentMethod || null,
+          paymentMethod: body.paymentMethod,
           ...additionalData,
           items: {
             create: itemsData
@@ -309,7 +292,7 @@ export async function POST(request: Request) {
         }
       });
       
-      await decrementStockForItems(prisma, body.items);
+      await decrementStockForItems(prisma, itemsData);
       
       return newOrder;
     });
@@ -327,16 +310,11 @@ export async function POST(request: Request) {
   }
 }
 
-// PUT - Atualizar status do pedido
+// PUT - Atualizar status do pedido (apenas para administradores: mudar o status quita ou reabre a ficha)
 export async function PUT(request: Request) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
+    const auth = await requireAdmin();
+    if ('error' in auth) return auth.error;
     
     const body = await request.json();
     
@@ -351,10 +329,16 @@ export async function PUT(request: Request) {
     const updateData: any = {};
     
     if (body.status) {
+      if (!(ORDER_STATUSES as readonly unknown[]).includes(body.status)) {
+        return NextResponse.json({ error: 'Status inválido.' }, { status: 400 });
+      }
       updateData.status = body.status;
     }
     
     if (body.paymentMethod) {
+      if (!isSalePaymentMethod(body.paymentMethod)) {
+        return NextResponse.json({ error: 'Forma de pagamento inválida.' }, { status: 400 });
+      }
       updateData.paymentMethod = body.paymentMethod;
     }
     
