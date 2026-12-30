@@ -125,7 +125,7 @@ export const authOptions: AuthOptions = {
     })
   ],
   callbacks: {
-    async jwt({ token, user, trigger, session }) {
+    async jwt({ token, user, trigger }) {
       if (user) {
         token.id = user.id;
         token.role = user.role;
@@ -133,20 +133,20 @@ export const authOptions: AuthOptions = {
         token.picture = user.image ?? null;
       }
 
-      if (trigger === "update" && session?.user) {
-        if (session.user.name !== undefined) {
-          token.name = session.user.name;
-        }
-        if (session.user.email !== undefined) {
-          token.email = session.user.email;
-        }
-        if (session.user.image !== undefined) {
-          token.image = session.user.image;
+      // O conteúdo de `update()` vem do navegador e qualquer um pode forjá-lo (inclusive o cargo).
+      // Ele só avisa que algo mudou: os dados são sempre relidos do banco.
+      if (trigger === "update" && token.id) {
+        const current = await prisma.user.findUnique({
+          where: { id: token.id },
+          select: { name: true, email: true, role: true, imageUrl: true },
+        });
+        if (current) {
+          token.name = current.name;
+          token.email = current.email;
+          token.role = current.role;
+          token.image = current.imageUrl;
           // NextAuth usa `picture` em alguns fluxos internos; manter alinhado evita sessão sem foto no cliente.
-          token.picture = session.user.image;
-        }
-        if (session.user.role !== undefined) {
-          token.role = session.user.role;
+          token.picture = current.imageUrl;
         }
       }
 

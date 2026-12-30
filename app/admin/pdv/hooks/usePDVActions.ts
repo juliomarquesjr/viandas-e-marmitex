@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
 import type { CartItem, Customer } from "../types";
 import { todaySP } from "@/lib/date-range";
 
@@ -10,6 +10,8 @@ interface UsePDVActionsProps {
   selectedCustomer: Customer | null;
   session: any;
   fetchProducts: () => Promise<void>;
+  setCart: Dispatch<SetStateAction<CartItem[]>>;
+  showErrorToast: (message: string) => void;
   clearCart: () => void;
   resetDiscount: () => void;
   setDiscountOpen: (open: boolean) => void;
@@ -25,6 +27,8 @@ export function usePDVActions({
   selectedCustomer,
   session,
   fetchProducts,
+  setCart,
+  showErrorToast,
   clearCart,
   resetDiscount,
   setDiscountOpen,
@@ -131,13 +135,39 @@ export function usePDVActions({
         body: JSON.stringify(paymentData),
       });
 
-      if (!response.ok) throw new Error("Failed to create order");
+      if (!response.ok) {
+        // A venda foi recusada: o carrinho fica na tela para o operador corrigir e tentar de novo
+        const failure = await response.json().catch(() => null);
+        if (failure?.code === "PRICE_CHANGED") {
+          const prices = new Map<string, number>(
+            failure.products.map((p: { productId: string; priceCents: number }) => [p.productId, p.priceCents])
+          );
+          setCart((prev) =>
+            prev.map((item) => {
+              const cents = prices.get(item.id);
+              if (cents === undefined) return item;
+              // No item por quilo o servidor devolve o preço do quilo
+              return { ...item, price: (cents / 100) * (item.weightKg ?? 1) };
+            })
+          );
+        }
+        showErrorToast(failure?.error || "Não foi possível registrar a venda.");
+        setPaymentOpen(false);
+        await fetchProducts();
+        setIsFinalizing(false);
+        return;
+      }
 
       const createdOrder = await response.json();
       createdOrderId = createdOrder.id;
       saleSuccess = true;
     } catch (error) {
       console.error("Error creating order:", error);
+      // Sem resposta do servidor não dá para saber se a venda entrou: não limpa o carrinho nem repete sozinho
+      showErrorToast("Sem confirmação do servidor. Confira em Vendas se ela foi registrada antes de tentar de novo.");
+      setPaymentOpen(false);
+      setIsFinalizing(false);
+      return;
     }
 
     await resetPDVAndRefreshProducts();
@@ -160,6 +190,9 @@ export function usePDVActions({
     cashReceived,
     change,
     resetPDVAndRefreshProducts,
+    setCart,
+    showErrorToast,
+    fetchProducts,
     playBeepSound,
     session?.user?.role,
     customSaleDate,
