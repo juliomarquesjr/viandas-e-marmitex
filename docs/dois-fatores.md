@@ -18,8 +18,8 @@ Depois da senha **ou do rosto**, o funcionário digita um código de 6 dígitos 
 
 ### Como usar
 
-- **Ativar:** menu do usuário → Verificação em duas etapas (no PDV, o ícone de escudo). Guarde os 10 códigos de recuperação: cada um funciona uma vez e eles não aparecem de novo.
-- **Dispositivos e novos códigos:** na mesma janela.
+- **Ativar:** menu do usuário → Meu Perfil → aba **Segurança** (no PDV, o ícone de perfil). Guarde os 10 códigos de recuperação: cada um funciona uma vez e eles não aparecem de novo.
+- **Desativar, dispositivos, novos códigos e senha:** na mesma aba. O administrador só pode desativar antes da data da exigência.
 - **Tornar opcional para administradores:** Configurações → Segurança.
 
 ### Perdi o celular

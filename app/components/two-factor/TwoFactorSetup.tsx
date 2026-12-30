@@ -150,6 +150,7 @@ export function TwoFactorSetup({ credentials, onEnabled, onDone, onCancel }: Two
       <Button type="submit" loading={loading}>
         Continuar
       </Button>
+      {cancelButton}
     </form>
   );
 }
