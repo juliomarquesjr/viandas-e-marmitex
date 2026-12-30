@@ -13,6 +13,7 @@ import {
   loadModels,
   validateSingleFace,
 } from "@/lib/facial-recognition";
+import { isSecondStep, type PendingLogin, type SecondStepReason } from "@/lib/two-factor/errors";
 import { AlertCircle, KeyRound, Loader2 } from "lucide-react";
 import { signIn } from "next-auth/react";
 import Image from "next/image";
@@ -43,10 +44,12 @@ const PHASE_MESSAGE: Record<Exclude<FacialPhase, "error">, string> = {
 interface FacialLoginProps {
   /** Perfil escolhido antes de abrir a câmera, quando houver. */
   profile: RecentLogin | null;
+  /** O rosto conferiu, mas a conta usa (ou precisa cadastrar) a verificação em duas etapas. */
+  onSecondStep: (credentials: PendingLogin, reason: SecondStepReason) => void;
   onCancel: () => void;
 }
 
-export function FacialLogin({ profile, onCancel }: FacialLoginProps) {
+export function FacialLogin({ profile, onSecondStep, onCancel }: FacialLoginProps) {
   const [phase, setPhase] = useState<FacialPhase>("loading-models");
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
@@ -195,6 +198,12 @@ export function FacialLogin({ profile, onCancel }: FacialLoginProps) {
         redirect: false,
       });
 
+      if (isSecondStep(signInResult?.error)) {
+        stopWebcam();
+        onSecondStep({ email: user.email, password: token, method: "facial" }, signInResult.error);
+        return;
+      }
+
       if (signInResult?.error) {
         throw new Error("Erro ao criar sessão. Entre com e-mail e senha.");
       }
@@ -211,7 +220,7 @@ export function FacialLogin({ profile, onCancel }: FacialLoginProps) {
       await new Promise((resolve) => setTimeout(resolve, 300));
       window.location.href = user.role === "pdv" ? "/admin/pdv" : "/admin";
     },
-    [profile, stopWebcam]
+    [profile, onSecondStep, stopWebcam]
   );
 
   const attemptRecognition = useCallback(async () => {

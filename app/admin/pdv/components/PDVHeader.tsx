@@ -10,6 +10,7 @@ import {
   LogOut,
   Pencil,
   RefreshCcw,
+  ShieldCheck,
   User,
 } from "lucide-react";
 import { signOut } from "next-auth/react";
@@ -18,6 +19,7 @@ import type { Session } from "next-auth";
 import { Badge } from "@/app/components/ui/badge";
 import { Button } from "@/app/components/ui/button";
 import { Kbd } from "@/app/components/ui/kbd";
+import { TwoFactorDialog } from "@/app/components/two-factor/TwoFactorDialog";
 import { RoHeaderButton } from "@/app/admin/components/ro/header-button";
 
 interface PDVHeaderProps {
@@ -43,6 +45,7 @@ export function PDVHeader({
 }: PDVHeaderProps) {
   const isAdmin = session?.user?.role === "admin";
 
+  const [twoFactorOpen, setTwoFactorOpen] = useState(false);
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
     setNow(new Date());
@@ -152,6 +155,16 @@ export function PDVHeader({
 
         <RoHeaderButton className="h-10 w-10" />
 
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => setTwoFactorOpen(true)}
+          title="Verificação em duas etapas"
+          aria-label="Verificação em duas etapas"
+        >
+          <ShieldCheck className="h-4 w-4" />
+        </Button>
+
         {isAdmin && (
           <Button
             variant="ghost"
@@ -200,6 +213,8 @@ export function PDVHeader({
           <LogOut className="h-4 w-4" />
         </Button>
       </div>
+
+      <TwoFactorDialog open={twoFactorOpen} onOpenChange={setTwoFactorOpen} />
     </header>
   );
 }

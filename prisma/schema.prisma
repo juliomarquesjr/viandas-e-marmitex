@@ -31,6 +31,51 @@ model User {
   // Relacionamentos
   deliveryPreOrders PreOrder[] // Pré-pedidos atribuídos para entrega
   reviewedPaymentIntents PaymentIntent[] @relation("PaymentIntentReviewer")
+  twoFactor         UserTwoFactor?
+}
+
+// Verificação em duas etapas (app autenticador). Fica fora de User de propósito: se esta tabela ainda não
+// existir no banco, o login continua funcionando sem o segundo passo.
+model UserTwoFactor {
+  userId          String    @id
+  secretEncrypted String    // segredo TOTP cifrado (AES-256-GCM)
+  enabledAt       DateTime? // nulo = configuração iniciada e ainda não confirmada
+  lastUsedStep    Int?      // último intervalo de 30s aceito: o mesmo código não vale duas vezes
+  failedAttempts  Int       @default(0)
+  lockedUntil     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recoveryCodes  UserRecoveryCode[]
+  trustedDevices UserTrustedDevice[]
+}
+
+// Códigos de recuperação de uso único (só o hash é armazenado)
+model UserRecoveryCode {
+  id       String    @id @default(uuid())
+  userId   String
+  codeHash String
+  usedAt   DateTime?
+
+  twoFactor UserTwoFactor @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@unique([userId, codeHash])
+}
+
+// Navegadores em que o usuário pediu para lembrar a verificação (só o hash do cookie é armazenado).
+// O prazo sai de createdAt e do perfil atual do usuário, para valer também se o perfil mudar.
+model UserTrustedDevice {
+  id         String   @id @default(uuid())
+  userId     String
+  tokenHash  String   @unique
+  label      String
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+
+  twoFactor UserTwoFactor @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 // Modelo de Cliente
