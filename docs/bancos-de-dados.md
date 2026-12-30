@@ -31,7 +31,8 @@ O endereço vem sempre da variável `DATABASE_URL`. Na Vercel (Settings → Envi
 
 - A mudança de uma variável só vale para deploys novos. **Links de teste criados antes da separação (30/12/2026) continuam ligados à produção:** não os use.
 - `BLOB_READ_WRITE_TOKEN` (fotos) e `ABLY_API_KEY` (tempo real) ainda são os mesmos em produção e nos links de teste. Neles, não envie nem apague fotos.
-- Se o Preview tiver as variáveis `EVOLUTION_*`, o link de teste pode mandar WhatsApp de verdade. Sem elas o sistema funciona, só com o WhatsApp desligado.
+- As variáveis `EVOLUTION_*` **não devem existir em Preview**: com elas, o link de teste manda WhatsApp de verdade. Sem elas o sistema funciona, só com o WhatsApp desligado.
+- Para confirmar o banco de um link de teste, veja o título do sistema: em Viandas Testes ele é "AMBIENTE DE TESTES".
 - Endereços e senhas ficam só no Neon e na Vercel. Nunca neste repositório.
 
 ### Aplicar uma migration
