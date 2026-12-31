@@ -1,9 +1,9 @@
+import { DateField } from "@/app/components/ui/date-field";
 import { SelectBox } from "@/app/components/ui/select";
 import Image from "next/image";
 import { Receipt, Package, Wallet, Trash2 } from "lucide-react";
 import { Button } from "../../../../components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../../../../components/ui/card";
-import { Input } from "../../../../components/ui/input";
 import { DataTable, Column } from "../../../components/data-display/DataTable";
 import { cn } from "@/lib/utils";
 import { Order } from "../types";
@@ -295,18 +295,18 @@ export function PurchaseHistory({
 
             {orderFilter === "custom" && (
               <>
-                <Input
-                  type="date"
+                <DateField
                   value={customStartDate}
-                  onChange={(e) => onCustomStartDateChange(e.target.value)}
-                  className="w-36 text-sm"
+                  onValueChange={onCustomStartDateChange}
+                  className="h-9"
+                  wrapperClassName="w-[150px]"
                 />
                 <span className="text-slate-400 text-sm">até</span>
-                <Input
-                  type="date"
+                <DateField
                   value={customEndDate}
-                  onChange={(e) => onCustomEndDateChange(e.target.value)}
-                  className="w-36 text-sm"
+                  onValueChange={onCustomEndDateChange}
+                  className="h-9"
+                  wrapperClassName="w-[150px]"
                 />
               </>
             )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/app/components/ui/date-field";
 import { SelectBox } from "@/app/components/ui/select";
 import { useToast } from "@/app/components/Toast";
 import { Button } from "@/app/components/ui/button";
@@ -214,7 +215,7 @@ export function DayPanel({ day, copyFrom, menus, onDirtyChange, onDay, onFullEdi
             </h2>
             <label className="mt-2 inline-flex items-center gap-2 text-sm text-[color:var(--muted-foreground-strong)]">
               Dia
-              <Input type="date" value={day} onChange={(e) => e.target.value && onDay(e.target.value)} className="min-h-[44px] w-auto" />
+              <DateField required value={day} onValueChange={(day) => day && onDay(day)} className="min-h-[44px]" wrapperClassName="w-[160px]" />
             </label>
           </div>
           <Button type="button" variant="outline" className="min-h-[44px] w-11 px-0" onClick={onClose} aria-label="Fechar">

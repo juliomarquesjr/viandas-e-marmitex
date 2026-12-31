@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/app/components/ui/date-field";
 import { useToast } from "@/app/components/Toast";
 import { Button } from "@/app/components/ui/button";
 import {
@@ -31,7 +32,6 @@ import {
   SupplierType,
 } from "@/lib/types";
 import {
-  Calendar,
   CreditCard,
   DollarSign,
   FileText,
@@ -288,17 +288,15 @@ export function ExpenseFormDialog({
                   Data <span className="text-red-400">*</span>
                 </Label>
                 <div className="relative">
-                  <Input
-                    type="date"
+                  <DateField
                     value={formData.date}
-                    onChange={(e) => {
-                      setFormData((f) => ({ ...f, date: e.target.value }));
+                    onValueChange={(day) => {
+                      setFormData((f) => ({ ...f, date: day }));
                       if (touched.date) setErrors((er) => ({ ...er, date: undefined }));
                     }}
                     onBlur={() => handleBlur("date")}
-                    className={`pl-9 ${err("date")}`}
+                    className={err("date")}
                   />
-                  <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                 </div>
                 {touched.date && errors.date && (
                   <p className="text-xs text-red-500">{errors.date}</p>

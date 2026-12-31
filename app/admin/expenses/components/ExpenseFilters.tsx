@@ -1,8 +1,8 @@
 "use client";
 
+import { DateField } from "@/app/components/ui/date-field";
 import { Button } from "@/app/components/ui/button";
 import { Card, CardContent } from "@/app/components/ui/card";
-import { Input } from "@/app/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -113,21 +113,17 @@ export function ExpenseFilters({
 
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-slate-500">Data inicial</label>
-            <Input
-              type="date"
+            <DateField
               value={filters.startDate}
-              onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
-              className="h-10"
+              onValueChange={(day) => setFilters({ ...filters, startDate: day })}
             />
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-slate-500">Data final</label>
-            <Input
-              type="date"
+            <DateField
               value={filters.endDate}
-              onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
-              className="h-10"
+              onValueChange={(day) => setFilters({ ...filters, endDate: day })}
             />
           </div>
         </div>
