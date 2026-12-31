@@ -129,6 +129,11 @@ export interface MenuSummary {
   highlight: string | null;
 }
 
+/** O resumo mais o que há em cada seção, só com os nomes: a tela de Cardápios mostra o dia sem precisar abri-lo. */
+export interface MenuOverview extends MenuSummary {
+  sections: { name: string; items: string[] }[];
+}
+
 interface SummarySource {
   date: string;
   title: string | null;
@@ -147,6 +152,29 @@ export function summarizeMenu(menu: SummarySource): MenuSummary {
     mains: (menu.sections[0]?.items ?? []).slice(0, 3).map((i) => i.name),
     highlight: featured?.name ?? all[0]?.name ?? null,
   };
+}
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Itens que já foram usados nesta seção, do mais frequente ao menos, sem os que já estão no cardápio. */
+export function frequentItems(menus: Pick<MenuOverview, 'sections'>[], sectionName: string, exclude: string[], limit = 6): string[] {
+  const count = new Map<string, { name: string; uses: number }>();
+  for (const menu of menus) {
+    for (const section of menu.sections) {
+      if (!sameName(section.name, sectionName)) continue;
+      for (const name of section.items) {
+        const key = name.trim().toLowerCase();
+        const seen = count.get(key);
+        if (seen) seen.uses += 1;
+        else count.set(key, { name, uses: 1 });
+      }
+    }
+  }
+  return [...count.values()]
+    .filter((i) => !exclude.some((e) => sameName(e, i.name)))
+    .sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name, 'pt-BR'))
+    .slice(0, limit)
+    .map((i) => i.name);
 }
 
 /**

@@ -1,11 +1,11 @@
 import { isValidDay } from '@/lib/daily-menu';
-import { listMenuSummaries } from '@/lib/daily-menu-db';
+import { listMenuOverviews } from '@/lib/daily-menu-db';
 import { requireAdmin } from '@/lib/staff-session';
 import prisma from '@/lib/prisma';
 import { paginationMeta, parsePagination } from '@/lib/pagination';
 import { NextRequest, NextResponse } from 'next/server';
 
-// GET - Resumos dos cardápios (só administrador). ?from=AAAA-MM-DD&to=AAAA-MM-DD
+// GET - Resumos dos cardápios com os itens de cada seção (só administrador). ?from=AAAA-MM-DD&to=AAAA-MM-DD
 export async function GET(request: NextRequest) {
   const auth = await requireAdmin();
   if ('error' in auth) return auth.error;
@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
   if ('error' in pagination) return NextResponse.json({ error: pagination.error }, { status: 400 });
   try {
     const [menus, total] = await Promise.all([
-      listMenuSummaries({ from, to, limit: pagination.take, offset: pagination.skip }),
+      listMenuOverviews({ from, to, limit: pagination.take, offset: pagination.skip }),
       prisma.dailyMenu.count({
         where: { date: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } },
       }),
