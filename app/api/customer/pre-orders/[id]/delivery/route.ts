@@ -1,5 +1,6 @@
 import { getCustomerSession } from '@/lib/customer-auth';
 import prisma from '@/lib/prisma';
+import { withDisplayName } from '@/lib/profile/service';
 import { NextRequest, NextResponse } from 'next/server';
 
 // GET - Obter informações de entrega do pré-pedido (para cliente)
@@ -60,7 +61,7 @@ export async function GET(
       );
     }
 
-    return NextResponse.json(preOrder);
+    return NextResponse.json({ ...preOrder, deliveryPerson: await withDisplayName(preOrder.deliveryPerson) });
   } catch (error) {
     console.error('Error fetching delivery info:', error);
     return NextResponse.json(

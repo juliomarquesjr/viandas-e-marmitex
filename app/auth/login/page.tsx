@@ -24,6 +24,7 @@ import {
 } from "@/lib/two-factor/errors";
 import { Eye, EyeOff, ScanFace } from "lucide-react";
 import { signIn, useSession } from "next-auth/react";
+import { homePageFor } from "@/lib/profile/rules";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -63,7 +64,7 @@ export default function LoginPage() {
   useEffect(() => {
     // No cadastro obrigatório a sessão nasce antes de a pessoa guardar os códigos de recuperação
     if (status === "authenticated" && view !== "setup") {
-      router.push(session?.user?.role === "pdv" ? "/admin/pdv" : "/admin");
+      router.push(homePageFor(session?.user?.role, session?.user?.homePage));
     }
   }, [status, session, router, view]);
 
@@ -131,12 +132,9 @@ export default function LoginPage() {
       method,
     });
 
-    let redirectUrl = callbackUrl;
-    if (user?.role === "pdv") {
-      redirectUrl = "/admin/pdv";
-    } else if (!redirectUrl || redirectUrl === "/auth/login") {
-      redirectUrl = "/admin";
-    }
+    // Quem tentou abrir uma tela específica volta para ela; sem isso, vale a página inicial do perfil
+    const askedFor = callbackUrl && !["/admin", "/auth/login"].includes(callbackUrl) ? callbackUrl : null;
+    const redirectUrl = user?.role !== "pdv" && askedFor ? askedFor : homePageFor(user?.role, user?.homePage);
 
     window.location.href = redirectUrl;
   };
@@ -247,7 +245,7 @@ export default function LoginPage() {
   const isFacial = view === "facial";
 
   return (
-    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden px-6 py-10">
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden px-6 pb-10 pt-20 sm:pt-10">
       <BrandBackdrop />
 
       <div className="absolute right-6 top-6 z-20">
@@ -258,7 +256,7 @@ export default function LoginPage() {
       <div
         className={`relative z-10 flex w-full flex-col overflow-hidden rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] shadow-[var(--auth-panel-shadow)] transition-[height] duration-300 md:flex-row ${
           hasProfiles ? "max-w-[900px]" : "max-w-[460px]"
-        } ${isFacial ? "md:h-[620px]" : isSetup ? "" : "md:h-[560px]"}`}
+        } ${isFacial ? "md:h-[620px]" : isSetup || view === "code" ? "" : "md:h-[560px]"}`}
       >
         {hasProfiles ? (
           <aside className="flex shrink-0 flex-col border-b border-[color:var(--border)] bg-[color:var(--auth-aside-bg)] md:w-[340px] md:border-b-0 md:border-r">
@@ -319,6 +317,7 @@ export default function LoginPage() {
               </>
             ) : view === "code" ? (
               <TwoFactorStep
+                account={pending?.email ?? ""}
                 loading={loading}
                 error={stepError}
                 onSubmit={handleCode}

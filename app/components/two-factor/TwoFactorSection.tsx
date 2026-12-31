@@ -207,7 +207,7 @@ export function TwoFactorSection({ refreshKey }: { refreshKey: number }) {
             <SecurityRow
               icon={MonitorSmartphone}
               title="Nenhum dispositivo lembrado"
-              text={`Marque “Lembrar este dispositivo” ao entrar para não digitar o código por ${status.trustedDays} dias`}
+              text={`Ative “Lembrar este dispositivo” ao entrar para não digitar o código por ${status.trustedDays} dias`}
             />
           ) : (
             status.devices.map((device) => (

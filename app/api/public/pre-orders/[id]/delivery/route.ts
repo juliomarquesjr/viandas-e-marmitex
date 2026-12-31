@@ -1,4 +1,5 @@
 import prisma from '@/lib/prisma';
+import { withDisplayName } from '@/lib/profile/service';
 import { NextRequest, NextResponse } from 'next/server';
 
 // GET - Obter informações de entrega do pré-pedido (público, sem autenticação)
@@ -48,7 +49,7 @@ export async function GET(
 
     // Retornar dados sem verificar autenticação
     // O link compartilhado já contém o ID do pré-pedido, que serve como "senha"
-    return NextResponse.json(preOrder);
+    return NextResponse.json({ ...preOrder, deliveryPerson: await withDisplayName(preOrder.deliveryPerson) });
   } catch (error) {
     console.error('Error fetching delivery info:', error);
     return NextResponse.json(

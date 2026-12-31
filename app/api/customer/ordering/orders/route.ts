@@ -5,6 +5,7 @@ import { loadSettings, loadSoldOut, loadWindows, productEligibility, releaseDead
 import { StockShortError, reserveStockForItems } from '@/lib/stock/orderStock';
 import { canNotifyOnWhatsapp } from '@/lib/messages/order-status-send';
 import prisma from '@/lib/prisma';
+import { alertStaffLater } from '@/lib/profile/alerts';
 import { publishToCustomer, publishToStaff } from '@/lib/realtime';
 import { NextResponse } from 'next/server';
 
@@ -223,6 +224,12 @@ export async function POST(request: Request) {
         publishToStaff('notification.changed', { id: result.order.id }),
         publishToCustomer(customerId, 'pre-order.updated', { id: result.order.id }),
       ]);
+      const total = (result.order.totalCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+      const customerName = session.user.name || 'Um cliente';
+      alertStaffLater('online_order', {
+        subject: `Pedido online de ${customerName}`,
+        text: `${customerName} fez um pedido online de ${total}. Aceite ou recuse em Pré-Pedidos.`,
+      });
     }
 
     return NextResponse.json(

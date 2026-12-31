@@ -9,6 +9,7 @@ import {
   saveAlertSoundPreference,
   saveLastPlayedAt,
 } from "./alertSound";
+import { useAlertPreferences } from "../account/AccountProfileProvider";
 import { useNotificationsEngine, type UseNotificationsResult } from "./useNotifications";
 
 export interface NotificationsContextValue extends UseNotificationsResult {
@@ -133,7 +134,13 @@ export function NotificationsProvider({
 }) {
   const engine = useNotificationsEngine({ enabled });
   const chatUnread = useChatUnread(enabled && chatEnabled);
-  const { badgeCount, pendingCount, loaded } = engine;
+  const { badgeCount, pendingCount, awaitingOrdersCount, pendingPaymentsCount, loaded } = engine;
+  // Cada pessoa escolhe no perfil quais assuntos tocam som; o botão do sino silencia só este computador
+  const alerts = useAlertPreferences();
+  const soundCount =
+    pendingCount -
+    (alerts.online_order.sound ? 0 : awaitingOrdersCount) -
+    (alerts.payment.sound ? 0 : pendingPaymentsCount);
 
   const [soundEnabled, setSoundState] = React.useState(false);
   const [historyRequest, setHistoryRequest] = React.useState(0);
@@ -155,14 +162,14 @@ export function NotificationsProvider({
   // página ou abrir outra aba não faz tocar de novo antes da hora. Se o navegador ainda bloquear o áudio
   // (nenhum clique na página), tenta de novo no próximo ciclo. Vale para a área administrativa: o PDV não
   // carrega notificações.
-  const previousPending = React.useRef<number | null>(null);
+  const previousSound = React.useRef<number | null>(null);
   React.useEffect(() => {
     if (!loaded) return;
     // na primeira carga não força: quem recarrega a página não ouve o aviso de novo antes da hora
-    const increased = previousPending.current !== null && pendingCount > previousPending.current;
-    previousPending.current = pendingCount;
-    if (pendingCount === 0) saveLastPlayedAt(0);
-    if (!soundEnabled || pendingCount === 0) return;
+    const increased = previousSound.current !== null && soundCount > previousSound.current;
+    previousSound.current = soundCount;
+    if (soundCount <= 0) saveLastPlayedAt(0);
+    if (!soundEnabled || soundCount <= 0) return;
 
     let cancelled = false;
     let playing = false;
@@ -180,7 +187,7 @@ export function NotificationsProvider({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [loaded, pendingCount, soundEnabled]);
+  }, [loaded, soundCount, soundEnabled]);
 
   useTabTitleCount((loaded ? badgeCount : 0) + chatUnread, enabled);
 

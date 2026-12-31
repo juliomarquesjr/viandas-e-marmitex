@@ -8,7 +8,7 @@ import { LockKeyhole } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useState, type FormEvent } from "react";
 import { saveProfile } from "./api";
-import { Field } from "./ProfileDataTab";
+import { Field } from "./Field";
 
 export function PasswordSection({ onChanged }: { onChanged: () => void }) {
   const { data: session } = useSession();
@@ -62,8 +62,8 @@ export function PasswordSection({ onChanged }: { onChanged: () => void }) {
       {editing ? (
         <form onSubmit={submit} className="flex flex-col gap-4 border-t border-[color:var(--border)] p-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="profile-password" label="Nova senha" type="password" value={password} onChange={setPassword} autoComplete="new-password" minLength={6} />
-            <Field id="profile-password-repeat" label="Repita a nova senha" type="password" value={repeated} onChange={setRepeated} autoComplete="new-password" minLength={6} />
+            <Field id="profile-password" label="Nova senha" type="password" value={password} onChange={setPassword} autoComplete="new-password" minLength={6} required />
+            <Field id="profile-password-repeat" label="Repita a nova senha" type="password" value={repeated} onChange={setRepeated} autoComplete="new-password" minLength={6} required />
           </div>
           {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
           <div className="flex gap-2">

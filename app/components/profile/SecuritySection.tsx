@@ -4,7 +4,7 @@ import { TwoFactorSection } from "@/app/components/two-factor/TwoFactorSection";
 import { useState } from "react";
 import { PasswordSection } from "./PasswordSection";
 
-export function SecurityTab() {
+export function SecuritySection() {
   // Trocar a senha esquece os dispositivos lembrados: a lista precisa ser relida
   const [version, setVersion] = useState(0);
   return (

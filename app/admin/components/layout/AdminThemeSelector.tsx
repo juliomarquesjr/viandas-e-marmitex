@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 import { ADMIN_THEME_ACCENTS, useAdminTheme, type AdminThemeMode } from "./AdminThemeProvider";
 
 const MODE_OPTIONS: Array<{ id: AdminThemeMode; label: string; icon: typeof Sun }> = [
-  { id: "light", label: "Light", icon: Sun },
-  { id: "dark", label: "Dark", icon: Moon },
+  { id: "light", label: "Claro", icon: Sun },
+  { id: "dark", label: "Escuro", icon: Moon },
 ];
 
 export function AdminThemeSelector() {
@@ -25,8 +25,8 @@ export function AdminThemeSelector() {
             "hover:bg-[color:var(--muted)] focus:outline-none focus:ring-2 focus:ring-primary/20",
             "text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]"
           )}
-          title="Aparencia"
-          aria-label="Abrir seletor de aparencia"
+          title="Aparência"
+          aria-label="Abrir seletor de aparência"
         >
           <Palette className="h-5 w-5" />
         </button>
@@ -34,9 +34,9 @@ export function AdminThemeSelector() {
 
       <PopoverContent align="end" className="w-80 rounded-xl border-[color:var(--border)] p-0 shadow-lg">
         <div className="border-b border-[color:var(--border)] px-4 py-3">
-          <p className="text-sm font-semibold text-[color:var(--foreground)]">Aparencia do admin</p>
+          <p className="text-sm font-semibold text-[color:var(--foreground)]">Aparência do admin</p>
           <p className="mt-1 text-xs text-[color:var(--muted-foreground)]">
-            Ajuste a cor principal e o modo visual desta sessao.
+            Ajuste a cor principal e o modo visual.
           </p>
         </div>
 
@@ -117,7 +117,7 @@ export function AdminThemeSelector() {
 
         <div className="flex items-center justify-between border-t border-[color:var(--border)] px-4 py-3">
           <p className="text-xs text-[color:var(--muted-foreground)]">
-            As escolhas ficam salvas apenas nesta sessao.
+            As escolhas ficam salvas na sua conta.
           </p>
           <Button
             type="button"

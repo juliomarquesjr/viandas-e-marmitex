@@ -64,7 +64,7 @@ export function TwoFactorNotice() {
           </button>
         </div>
       ) : null}
-      <ProfileDialog open={open} onOpenChange={setOpen} initialTab="security" />
+      <ProfileDialog open={open} onOpenChange={setOpen} initialSection="security" />
     </>
   );
 }

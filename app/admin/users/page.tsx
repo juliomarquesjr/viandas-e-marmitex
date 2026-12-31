@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useSession } from "next-auth/react";
+import { phoneMask } from "@/lib/profile/rules";
 import { ProtectedRoute } from "@/app/components/ProtectedRoute";
 import { useToast } from "../../components/Toast";
 import { DeleteConfirmDialog } from "../../components/DeleteConfirmDialog";
@@ -45,7 +46,8 @@ type User = {
   id: string;
   name: string;
   email: string;
-  phone?: string;
+  phone?: string | null;
+  jobTitle?: string | null;
   role: "admin" | "pdv";
   status: "active" | "inactive";
   imageUrl?: string;
@@ -280,7 +282,8 @@ export default function AdminUsersPage() {
       const userData = {
         name: formData.name,
         email: formData.email,
-        phone: formData.phone || undefined,
+        phone: formData.phone,
+        jobTitle: formData.jobTitle,
         role: formData.role,
         status: formData.status,
         password: formData.password || undefined,
@@ -409,6 +412,7 @@ export default function AdminUsersPage() {
           </div>
           <div className="min-w-0">
             <p className="truncate text-base font-semibold text-[color:var(--foreground)]">{user.name}</p>
+            {user.jobTitle && <p className="truncate text-xs text-[color:var(--foreground)]">{user.jobTitle}</p>}
             <p className="flex items-center gap-1.5 text-xs text-[color:var(--muted-foreground)]">
               {new Date(user.createdAt).toLocaleDateString("pt-BR")}
               {user.twoFactorEnabled && (
@@ -433,7 +437,7 @@ export default function AdminUsersPage() {
           {user.phone && (
             <div className="flex items-center gap-1.5 text-xs text-[color:var(--muted-foreground)]">
               <Phone className="h-3 w-3 shrink-0" />
-              {user.phone}
+              {phoneMask(user.phone)}
             </div>
           )}
         </div>

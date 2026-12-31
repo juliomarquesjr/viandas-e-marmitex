@@ -11,6 +11,7 @@ import {
   type PaymentIntentStatus,
 } from '@/lib/notification-types';
 import prisma from '@/lib/prisma';
+import { alertStaffLater } from '@/lib/profile/alerts';
 import { publishToStaff } from '@/lib/realtime';
 
 /** Uma intenção igual (mesmo valor) aguardando há menos que isso conta como o mesmo toque. */
@@ -94,6 +95,11 @@ export async function registerPaymentIntent(customerId: string, amountCents: unk
 
   // O sino do admin mostra o aviso na hora, sem esperar a próxima consulta
   await publishToStaff('notification.changed', { id: intent.id });
+
+  alertStaffLater('payment', {
+    subject: `${customer?.name ?? 'Um cliente'} informou um pagamento`,
+    text: `${customer?.name ?? 'Um cliente'} informou um PIX de ${brl.format(amountCents / 100)}. Confira no banco e confirme no sistema.`,
+  });
 
   return { status: 201, body: { intent: intentToDTO(intent), duplicate: false } };
 }
