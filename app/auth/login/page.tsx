@@ -245,7 +245,7 @@ export default function LoginPage() {
   const isFacial = view === "facial";
 
   return (
-    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden px-6 py-10">
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden px-6 pb-10 pt-20 sm:pt-10">
       <BrandBackdrop />
 
       <div className="absolute right-6 top-6 z-20">
@@ -256,7 +256,7 @@ export default function LoginPage() {
       <div
         className={`relative z-10 flex w-full flex-col overflow-hidden rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] shadow-[var(--auth-panel-shadow)] transition-[height] duration-300 md:flex-row ${
           hasProfiles ? "max-w-[900px]" : "max-w-[460px]"
-        } ${isFacial ? "md:h-[620px]" : isSetup ? "" : "md:h-[560px]"}`}
+        } ${isFacial ? "md:h-[620px]" : isSetup || view === "code" ? "" : "md:h-[560px]"}`}
       >
         {hasProfiles ? (
           <aside className="flex shrink-0 flex-col border-b border-[color:var(--border)] bg-[color:var(--auth-aside-bg)] md:w-[340px] md:border-b-0 md:border-r">
@@ -317,6 +317,7 @@ export default function LoginPage() {
               </>
             ) : view === "code" ? (
               <TwoFactorStep
+                account={pending?.email ?? ""}
                 loading={loading}
                 error={stepError}
                 onSubmit={handleCode}

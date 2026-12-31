@@ -14,10 +14,12 @@ interface CodeInputProps {
   /** Envia o formulário ao completar o sexto dígito. */
   submitOnComplete?: boolean;
   autoFocus?: boolean;
+  /** O último código foi recusado: quadrados em vermelho até a pessoa digitar de novo. */
+  invalid?: boolean;
 }
 
 /** Campo do código de 6 dígitos, em quadrados (000-000), ou, com `recovery`, de um código de recuperação. */
-export function CodeInput({ value, onChange, label, recovery = false, submitOnComplete, autoFocus }: CodeInputProps) {
+export function CodeInput({ value, onChange, label, recovery = false, submitOnComplete, autoFocus, invalid }: CodeInputProps) {
   const id = useId();
   return (
     <div className="flex flex-col gap-1.5">
@@ -39,19 +41,19 @@ export function CodeInput({ value, onChange, label, recovery = false, submitOnCo
           required
         />
       ) : (
-        <DigitBoxes id={id} value={value} onChange={onChange} submitOnComplete={submitOnComplete} autoFocus={autoFocus} />
+        <DigitBoxes id={id} value={value} onChange={onChange} submitOnComplete={submitOnComplete} autoFocus={autoFocus} invalid={invalid && !value} />
       )}
     </div>
   );
 }
 
-type DigitBoxesProps = Pick<CodeInputProps, "value" | "onChange" | "submitOnComplete" | "autoFocus"> & { id: string };
+type DigitBoxesProps = Pick<CodeInputProps, "value" | "onChange" | "submitOnComplete" | "autoFocus" | "invalid"> & { id: string };
 
 /**
  * Um único campo transparente sobre seis quadrados desenhados: colar, apagar, o preenchimento automático do
  * celular e o leitor de tela funcionam como em qualquer campo.
  */
-function DigitBoxes({ id, value, onChange, submitOnComplete, autoFocus }: DigitBoxesProps) {
+function DigitBoxes({ id, value, onChange, submitOnComplete, autoFocus, invalid }: DigitBoxesProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
   const active = Math.min(value.length, DIGITS - 1);
@@ -70,7 +72,7 @@ function DigitBoxes({ id, value, onChange, submitOnComplete, autoFocus }: DigitB
   };
 
   return (
-    <div className="relative max-w-80">
+    <div className="relative">
       <div aria-hidden className="flex items-center gap-1.5 sm:gap-2">
         {Array.from({ length: DIGITS }, (_, index) => (
           <div key={index} className="contents">
@@ -78,10 +80,12 @@ function DigitBoxes({ id, value, onChange, submitOnComplete, autoFocus }: DigitB
               <span className="shrink-0 text-lg font-semibold text-[color:var(--muted-foreground)]">-</span>
             ) : null}
             <span
-              className={`flex h-12 min-w-0 flex-1 items-center justify-center rounded-lg border bg-[color:var(--card)] font-mono text-xl font-semibold text-[color:var(--foreground)] transition-shadow ${
+              className={`flex h-12 min-w-0 sm:h-14 flex-1 items-center justify-center rounded-lg border bg-[color:var(--card)] font-mono text-xl font-semibold text-[color:var(--foreground)] transition-shadow ${
                 focused && index === active
                   ? "border-primary ring-2 ring-primary/30"
-                  : "border-[color:var(--border-dark)]"
+                  : invalid
+                    ? "border-red-500"
+                    : "border-[color:var(--border-dark)]"
               }`}
             >
               {value[index] ??
@@ -104,6 +108,7 @@ function DigitBoxes({ id, value, onChange, submitOnComplete, autoFocus }: DigitB
         autoComplete="one-time-code"
         autoFocus={autoFocus}
         required
+        aria-invalid={invalid || undefined}
         className="absolute inset-0 h-full w-full cursor-text text-base opacity-0"
       />
     </div>
