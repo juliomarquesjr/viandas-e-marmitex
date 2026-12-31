@@ -13,6 +13,7 @@ A conexão do número continua em Configurações → WhatsApp.
 - Mensagens enviadas pelo celular do estabelecimento aparecem (mesmo número). O administrador responde pela tela (`POST /api/admin/whatsapp/conversations/[customerId]/messages`).
 - Entregue e lida (✓✓) vêm do `MESSAGES_UPDATE`. Outros tipos (localização, etc.) aparecem só identificados.
 - **Fotos, figurinhas, áudios, vídeos e documentos** aparecem na própria conversa (foto com ampliação, player de áudio e vídeo, documento para baixar). O arquivo **não é guardado no sistema**: é buscado na Evolution só quando a mensagem aparece na tela, por `GET /api/admin/whatsapp/media/[id]` (só administrador), que chama `POST /chat/getBase64FromMediaMessage/{instância}` com o id da mensagem. Só tipos conhecidos são exibidos (SVG, HTML e afins viram download); limite de 16 MB (acima, "veja no celular"); aceita `Range` para avançar áudio e vídeo (cache em memória de poucos minutos só para isso). Se a Evolution ou o WhatsApp já descartou o arquivo, a tela mostra "Arquivo indisponível" com "Tentar de novo". Código: `lib/whatsapp-media.ts` (puro, testado), `lib/whatsapp-media-service.ts`, `app/admin/whatsapp/components/MessageMedia.tsx`.
+- **Links** nas mensagens são clicáveis e abrem em nova guia, inclusive sem `https://` (`www.…`, `wa.me/…`, `….com.br`). Regras em `lib/messages/links.ts`, testadas em `tests/message-links.test.ts`.
 - Prazo: mensagens com mais de **180 dias** são apagadas aos poucos (`pruneOld`). Apagar o cliente apaga a conversa.
 
 ### Telas
