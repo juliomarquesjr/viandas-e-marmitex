@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* `dark:` segue o tema escolhido no sistema (admin ou login), e não o tema do computador.
+   Sem isto, o Tailwind usa prefers-color-scheme: computador no escuro com o sistema no claro
+   dava texto claro sobre fundo claro. */
+@custom-variant dark (&:where([data-admin-theme="dark"], [data-admin-theme="dark"] *, [data-auth-theme="dark"], [data-auth-theme="dark"] *));
+
 /* =============================================================================
    DESIGN SYSTEM - CRM Sabores de Casa
    Inspirado em HubSpot/Salesforce

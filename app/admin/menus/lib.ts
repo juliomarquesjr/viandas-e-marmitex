@@ -1,10 +1,11 @@
 // Cardápio do dia, no admin: tipos, chamadas à API, datas e a conversão entre a tela e o servidor.
 
-import type { MenuSummary } from "@/lib/daily-menu";
+import type { MenuOverview } from "@/lib/daily-menu";
+import { customerVisibility, visibleFromDay } from "@/lib/daily-menu";
 import type { MenuDTO } from "@/lib/daily-menu-db";
 import { addDaysToDay } from "@/lib/date-range";
 
-export type { MenuDTO, MenuSummary };
+export type { MenuDTO, MenuOverview };
 
 export const addDays = addDaysToDay;
 
@@ -33,6 +34,22 @@ export function weekRange(monday: string): string {
 export function mondayOf(day: string): string {
   const wd = at(day).getUTCDay(); // 0 = domingo
   return addDays(day, -((wd + 6) % 7));
+}
+
+/** Os nomes da primeira seção (o que identifica o dia) e os das demais. */
+export function dishLines(menu: MenuOverview): { main: string; rest: string } {
+  const [first, ...others] = menu.sections;
+  return { main: first?.items.join(", ") || "Sem itens", rest: others.flatMap((s) => s.items).join(", ") };
+}
+
+/** O que o cliente enxerga deste cardápio, em uma linha curta. */
+export function visibilityText(menu: MenuOverview, today: string, daysAhead: number): string {
+  const how = customerVisibility(menu, today, daysAhead);
+  if (how === "hidden") return "Só você vê";
+  if (how === "visible") return "Cliente já vê";
+  const from = visibleFromDay(menu.date, today, daysAhead);
+  const wait = Math.round((at(from).getTime() - at(today).getTime()) / 86_400_000);
+  return wait === 1 ? "Aparece amanhã" : `Aparece em ${wait} dias (${dayMonth(from)})`;
 }
 
 /* ------------------------------------------------------------------ rascunho */

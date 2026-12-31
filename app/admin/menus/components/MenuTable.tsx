@@ -2,7 +2,8 @@
 
 import { Button } from "@/app/components/ui/button";
 import { Copy, Pencil } from "lucide-react";
-import { dayMonth, weekdayShort, type MenuSummary } from "../lib";
+import { dayMonth, weekdayShort, type MenuOverview } from "../lib";
+import { StatusPill } from "./StatusPill";
 
 export type MenuTab = "recent" | "past" | "drafts";
 
@@ -10,10 +11,10 @@ interface Props {
   tab: MenuTab;
   onTab: (tab: MenuTab) => void;
   today: string;
-  menus: MenuSummary[];
+  menus: MenuOverview[];
   publishing: string | null;
   onOpen: (day: string) => void;
-  onDuplicate: (day: string) => void;
+  onCopy: (day: string) => void;
   onPublish: (day: string) => void;
 }
 
@@ -24,7 +25,7 @@ const TABS: { id: MenuTab; label: string }[] = [
 ];
 
 /** Todos os cardápios, do mais novo ao mais antigo, com as ações de cada um. */
-export function MenuTable({ tab, onTab, today, menus, publishing, onOpen, onDuplicate, onPublish }: Props) {
+export function MenuTable({ tab, onTab, today, menus, publishing, onOpen, onCopy, onPublish }: Props) {
   return (
     <section aria-labelledby="menus-all" className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)]">
       <div className="flex flex-wrap items-end justify-between gap-3 px-4 pt-5 sm:px-6">
@@ -41,8 +42,8 @@ export function MenuTable({ tab, onTab, today, menus, publishing, onOpen, onDupl
               onClick={() => onTab(t.id)}
               className={`mr-5 min-h-[44px] whitespace-nowrap border-b-2 px-1 text-sm last:mr-0 ${
                 tab === t.id
-                  ? "border-primary font-bold text-primary"
-                  : "border-transparent font-medium text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]"
+                  ? "border-primary font-bold text-[color:var(--accent-foreground)]"
+                  : "border-transparent font-medium text-[color:var(--muted-foreground-strong)] hover:text-[color:var(--foreground)]"
               }`}
             >
               {t.label}
@@ -77,20 +78,12 @@ export function MenuTable({ tab, onTab, today, menus, publishing, onOpen, onDupl
                       <strong>
                         {weekdayShort(m.date)}, {dayMonth(m.date)}
                       </strong>
-                      {isToday && <span className="ml-2 text-xs font-bold text-primary">hoje</span>}
+                      {isToday && <span className="ml-2 text-xs font-bold text-[color:var(--accent-foreground)]">hoje</span>}
                     </td>
                     <td className="px-4 py-3.5 text-[color:var(--foreground)]">{m.mains.length > 0 ? m.mains.join(", ") : <span className="text-[color:var(--muted-foreground)]">Sem itens</span>}</td>
                     <td className="px-4 py-3.5">{m.itemCount}</td>
                     <td className="px-4 py-3.5">
-                      <span
-                        className="inline-flex rounded-full px-2.5 py-1 text-xs font-bold"
-                        style={{
-                          background: `var(--state-${published ? "faturado" : "pronto"}-bg)`,
-                          color: `var(--state-${published ? "faturado" : "pronto"}-fg)`,
-                        }}
-                      >
-                        {published ? "Publicado" : "Rascunho"}
-                      </span>
+                      <StatusPill status={m.status} />
                     </td>
                     <td className="px-4 py-2 text-right sm:px-6">
                       <div className="flex justify-end gap-2">
@@ -98,14 +91,14 @@ export function MenuTable({ tab, onTab, today, menus, publishing, onOpen, onDupl
                           <Pencil className="h-4 w-4" aria-hidden="true" />
                           Editar
                         </Button>
-                        {!published && (
+                        {!published && m.itemCount > 0 && (
                           <Button type="button" className="min-h-[40px]" onClick={() => onPublish(m.date)} loading={publishing === m.date}>
                             Publicar
                           </Button>
                         )}
-                        <Button type="button" variant="ghost" className="min-h-[40px]" onClick={() => onDuplicate(m.date)}>
+                        <Button type="button" variant="ghost" className="min-h-[40px] text-[color:var(--muted-foreground-strong)]" onClick={() => onCopy(m.date)}>
                           <Copy className="h-4 w-4" aria-hidden="true" />
-                          Duplicar
+                          Copiar
                         </Button>
                       </div>
                     </td>
