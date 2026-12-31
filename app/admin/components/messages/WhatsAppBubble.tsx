@@ -1,17 +1,22 @@
 import * as React from "react";
 import { parseFormatting, type FormatNode } from "@/lib/messages/format";
+import { splitLinks } from "@/lib/messages/links";
 
-const URL_RE = /(https?:\/\/[^\s]+)/g;
-
-/** Endereços viram link azul, como o WhatsApp mostra. */
+/** Endereços viram link azul, como no WhatsApp, e abrem em nova guia. */
 function withLinks(text: string, key: string): React.ReactNode[] {
-  return text.split(URL_RE).map((part, i) =>
-    i % 2 === 1 ? (
-      <span key={`${key}l${i}`} className="text-[#027eb5] underline">
-        {part}
-      </span>
+  return splitLinks(text).map((part, i) =>
+    part.href ? (
+      <a
+        key={`${key}l${i}`}
+        href={part.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-[#027eb5] underline [overflow-wrap:anywhere] hover:text-[#01587f]"
+      >
+        {part.text}
+      </a>
     ) : (
-      <React.Fragment key={`${key}t${i}`}>{part}</React.Fragment>
+      <React.Fragment key={`${key}t${i}`}>{part.text}</React.Fragment>
     )
   );
 }
