@@ -4,7 +4,7 @@ import { Button } from "@/app/components/ui/button";
 import { KeyRound, Loader2, MonitorSmartphone } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage, formatDay, TWO_FACTOR_CHANGED_EVENT, twoFactorRequest, type TwoFactorStatus } from "./api";
-import { CodeInput } from "./CodeInput";
+import { CodeOrRecoveryInput } from "./CodeInput";
 import { RecoveryCodes } from "./RecoveryCodes";
 import { SecurityRow } from "./SecurityRow";
 import { TwoFactorSetup } from "./TwoFactorSetup";
@@ -120,7 +120,7 @@ export function TwoFactorSection({ refreshKey }: { refreshKey: number }) {
       <Card>
         <form onSubmit={confirmAction} className="flex flex-col gap-4">
           <p className="text-sm font-medium text-[color:var(--foreground)]">{ACTION_TEXT[action].title}</p>
-          <CodeInput value={code} onChange={setCode} label="Código do aplicativo ou de recuperação" recovery autoFocus />
+          <CodeOrRecoveryInput value={code} onChange={setCode} autoFocus />
           {errorLine}
           <div className="grid grid-cols-2 gap-2">
             <Button type="button" variant="outline" onClick={closeAction}>

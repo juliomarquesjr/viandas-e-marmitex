@@ -97,7 +97,7 @@ export function TwoFactorSetup({ credentials, onEnabled, onDone, onCancel }: Two
             </p>
           </details>
         </div>
-        <CodeInput value={code} onChange={setCode} autoFocus />
+        <CodeInput value={code} onChange={setCode} submitOnComplete autoFocus />
         {errorLine}
         <Button type="submit" size="lg" loading={loading} disabled={code.length !== 6}>
           Ativar
