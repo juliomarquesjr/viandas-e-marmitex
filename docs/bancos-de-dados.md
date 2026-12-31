@@ -79,6 +79,10 @@ O Prisma recusa novas migrations até a falha ser resolvida, então os próximos
 3. O responsável desfaz ou completa a mudança e registra o resultado com `npx prisma migrate resolve --rolled-back <nome>` ou `--applied <nome>`, conferindo antes o servidor em `DATABASE_URL`.
 4. Corrija a migration e publique de novo.
 
+Comando manual do Prisma: use o endereço **direto** do Neon, sem o `-pooler`. Pelo compartilhado, a trava que impede duas migrations ao mesmo tempo pode ficar presa depois que o comando termina.
+
+É essa trava quando o log mostra `P1002` e `advisory lock`. Nenhuma migration foi aplicada e não há o que desfazer: espere o Neon encerrar a conexão ociosa e refaça o deploy.
+
 ### Proteções recomendadas no Neon
 
 - Deixar a conexão de ferramentas de IA em modo somente leitura.
