@@ -67,7 +67,7 @@ O sino e o painel de atenção da home leem **da mesma fonte** (`/api/notificati
 
 ### Deploy em produção (ordem importa)
 
-1. **Aplicar a migration no banco de produção** (a Vercel não aplica; ver `memory`/procedimento: só `prisma migrate deploy`, após ler o SQL, com autorização). A migration é só `ALTER TABLE ... ADD COLUMN` com valor padrão e `CREATE TABLE`.
+1. **Aplicar a migration no banco de produção** (a publicação da `main` já faz isso; ver [bancos de dados](./bancos-de-dados.md#aplicar-uma-migration)). A migration é só `ALTER TABLE ... ADD COLUMN` com valor padrão e `CREATE TABLE`.
 2. Deploy do código. O recurso nasce **desligado**.
 3. O admin configura os horários e produtos em Configurações → Pedidos online e liga o interruptor.
 
