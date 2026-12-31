@@ -18,7 +18,7 @@ Confira pelo **id do projeto**, não só pelo nome: os dois projetos do Neon tê
 - Alterar dados à mão, pelo SQL Editor ou por ferramenta de IA. A conexão serve só para análise, com `SELECT`.
 - Copiar dados reais para o banco de testes.
 
-A única mudança permitida é aplicar uma migration já revisada, como descrito abaixo.
+A única mudança permitida é a migration já revisada que a publicação da `main` aplica, como descrito abaixo.
 
 ### Como cada ambiente encontra o seu banco
 
@@ -37,13 +37,47 @@ O endereço vem sempre da variável `DATABASE_URL`. Na Vercel (Settings → Envi
 
 ### Aplicar uma migration
 
-O deploy da Vercel **não** aplica migrations. A ordem é:
+A Vercel aplica as migrations sozinha ao publicar (`scripts/deploy/vercel-build.mjs`):
+
+| Branch | Banco que recebe as migrations |
+|---|---|
+| `main` | Viandas (produção) |
+| `develop` | Viandas Testes |
+| Qualquer outra | Nenhum |
+
+A ordem de trabalho é:
 
 1. **Cloud ou local:** `npx prisma migrate deploy` e testes.
-2. **Viandas Testes:** aplique antes de usar o link de teste do PR.
-3. **Produção:** feito pelo responsável pelo sistema, depois de ler o SQL e fazer um backup. Só `npx prisma migrate deploy`, nunca `migrate dev`.
+2. **Merge na `develop`:** aplica em Viandas Testes e serve de ensaio. O link de teste de um PR ainda não tem as tabelas novas.
+3. **Backup da produção**, feito pelo responsável no Neon. Voltar a versão do sistema não desfaz mudança no banco.
+4. **Merge na `main`:** aplica na produção e publica. É o momento em que o banco real muda.
 
-Antes dos passos 2 e 3, confira o id do projeto no Neon e o servidor em `DATABASE_URL`.
+Proteções:
+
+- O build vem primeiro. Se o código não compilar, o banco não é tocado.
+- Se a migration falhar, o deploy para e a versão atual continua no ar.
+- A `develop` só aplica em Viandas Testes, e a produção só é publicada pela `main`. Fora disso o deploy para.
+- As migrations usam o endereço direto do Neon, obtido do próprio `DATABASE_URL` (sem o `-pooler`). Não há variável nova.
+- A versão antiga segue no ar por alguns instantes com o banco já atualizado. Por isso, prefira migrations que só acrescentam.
+
+#### Migration que apaga ou altera dados
+
+O deploy para, em qualquer branch, se uma migration nova tiver `DROP`, `DELETE`, `UPDATE`, `TRUNCATE`, mudança de tipo, coluna obrigatória ou renomeação. Para liberar, o responsável lê o SQL e autoriza. Só então entra no `migration.sql` a linha:
+
+```sql
+-- APROVADO: quem, quando e por quê
+```
+
+A conferência é por palavras e serve de alerta. Não substitui a leitura do SQL.
+
+#### Se a migration falhar
+
+O Prisma recusa novas migrations até a falha ser resolvida, então os próximos deploys também param.
+
+1. Leia o erro no log do deploy, na Vercel.
+2. Veja no banco o que chegou a ser aplicado.
+3. O responsável desfaz ou completa a mudança e registra o resultado com `npx prisma migrate resolve --rolled-back <nome>` ou `--applied <nome>`, conferindo antes o servidor em `DATABASE_URL`.
+4. Corrija a migration e publique de novo.
 
 ### Proteções recomendadas no Neon
 
