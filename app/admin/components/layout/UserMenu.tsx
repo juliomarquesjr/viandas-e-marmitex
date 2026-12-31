@@ -10,15 +10,12 @@ import {
   LogOut,
   Printer,
   ScanBarcode,
-  ShieldCheck,
   ShoppingCart,
   User,
 } from "lucide-react";
 import { ExpenseInvoiceLookupDialog } from "@/app/admin/expenses/components/ExpenseInvoiceLookupDialog";
 import { CalculatorModal } from "@/app/components/CalculatorModal";
-import { TwoFactorDialog } from "@/app/components/two-factor/TwoFactorDialog";
-import { UserFormDialog } from "@/app/components/UserFormDialog";
-import { useToast } from "@/app/components/Toast";
+import { ProfileDialog } from "@/app/components/profile/ProfileDialog";
 import { isDesktopRuntime } from "@/lib/runtime/capabilities";
 import { AdminThemeSelector } from "./AdminThemeSelector";
 import { DesktopPrintManagerDialog } from "./DesktopPrintManagerDialog";
@@ -42,11 +39,9 @@ interface SessionUser {
 }
 
 export function UserMenu() {
-  const { data: session, update: updateSession } = useSession();
-  const { showToast } = useToast();
+  const { data: session } = useSession();
   const [open, setOpen] = React.useState(false);
   const [profileOpen, setProfileOpen] = React.useState(false);
-  const [twoFactorOpen, setTwoFactorOpen] = React.useState(false);
   const [printManagerOpen, setPrintManagerOpen] = React.useState(false);
   const [desktopRuntime, setDesktopRuntime] = React.useState(false);
   const menuRef = React.useRef<HTMLDivElement>(null);
@@ -104,74 +99,6 @@ export function UserMenu() {
 
   const roleLabel = user.role === "admin" ? "Administrador" : "PDV";
   const canManageDesktopPrinting = user.role === "admin" && desktopRuntime;
-
-  // Mapeia os dados da sessão para o formato esperado pelo UserFormDialog
-  const sessionUserForForm = {
-    id: user.id,
-    name: user.name || "",
-    email: user.email || "",
-    imageUrl: user.image || "",
-    phone: "",
-    role: (user.role === "admin" ? "admin" : "pdv") as "admin" | "pdv",
-    status: "active" as const,
-    createdAt: "",
-    updatedAt: "",
-  };
-
-  const handleProfileSubmit = async (
-    e: React.FormEvent,
-    formData: {
-      name: string;
-      email: string;
-      phone: string;
-      role: "admin" | "pdv";
-      status: "active" | "inactive";
-      password: string;
-      imageUrl: string;
-    }
-  ) => {
-    try {
-      const body: Record<string, unknown> = {
-        id: user.id,
-        name: formData.name,
-        email: formData.email,
-        phone: formData.phone,
-        role: formData.role,
-        status: formData.status,
-        imageUrl: formData.imageUrl,
-      };
-      if (formData.password) {
-        body.password = formData.password;
-      }
-
-      const response = await fetch("/api/users", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-
-      if (!response.ok) {
-        const result = await response.json();
-        showToast(result.error || "Erro ao atualizar perfil.", "error");
-        return;
-      }
-
-      const result = await response.json();
-      showToast("Perfil atualizado com sucesso!", "success");
-      await updateSession({
-        user: {
-          ...session?.user,
-          name: result.name ?? formData.name,
-          email: result.email ?? formData.email,
-          image: result.imageUrl ?? formData.imageUrl ?? null,
-          role: result.role ?? formData.role,
-        },
-      });
-      setProfileOpen(false);
-    } catch {
-      showToast("Erro ao atualizar perfil.", "error");
-    }
-  };
 
   return (
     <>
@@ -235,18 +162,6 @@ export function UserMenu() {
                 Meu Perfil
               </button>
 
-              <button
-                className="flex w-full items-center gap-3 px-4 py-2 text-left text-sm text-[color:var(--foreground)] transition-colors hover:bg-[color:var(--muted)]"
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false);
-                  setTwoFactorOpen(true);
-                }}
-              >
-                <ShieldCheck className="h-4 w-4 shrink-0 text-slate-400" />
-                Verificação em duas etapas
-              </button>
-
               {canManageDesktopPrinting && (
                 <button
                   className="flex w-full items-center gap-3 px-4 py-2 text-sm text-[color:var(--foreground)] transition-colors hover:bg-[color:var(--muted)]"
@@ -287,15 +202,7 @@ export function UserMenu() {
         )}
       </div>
 
-      {/* Modal de edição do perfil */}
-      <UserFormDialog
-        isOpen={profileOpen}
-        onClose={() => setProfileOpen(false)}
-        onSubmit={handleProfileSubmit}
-        user={profileOpen ? sessionUserForForm : null}
-      />
-
-      <TwoFactorDialog open={twoFactorOpen} onOpenChange={setTwoFactorOpen} />
+      <ProfileDialog open={profileOpen} onOpenChange={setProfileOpen} />
 
       <DesktopPrintManagerDialog
         open={printManagerOpen}

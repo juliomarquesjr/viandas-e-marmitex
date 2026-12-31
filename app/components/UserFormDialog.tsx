@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BriefcaseBusiness,
   Camera,
   Check,
   Loader2,
@@ -22,6 +23,7 @@ import {
   DialogTitle,
 } from "./ui/dialog";
 import { Input } from "./ui/input";
+import { phoneMask } from "@/lib/profile/rules";
 import { Label } from "./ui/label";
 import {
   Select,
@@ -37,6 +39,7 @@ interface UserFormData {
   name: string;
   email: string;
   phone: string;
+  jobTitle: string;
   role: "admin" | "pdv";
   status: "active" | "inactive";
   password: string;
@@ -51,7 +54,8 @@ interface UserFormDialogProps {
     id: string;
     name: string;
     email: string;
-    phone?: string;
+    phone?: string | null;
+    jobTitle?: string | null;
     role: "admin" | "pdv";
     status: "active" | "inactive";
     imageUrl?: string;
@@ -85,6 +89,7 @@ export function UserFormDialog({
     name: "",
     email: "",
     phone: "",
+    jobTitle: "",
     role: "pdv",
     status: "active",
     password: "",
@@ -104,7 +109,8 @@ export function UserFormDialog({
         setFormData({
           name: user.name,
           email: user.email,
-          phone: user.phone || "",
+          phone: phoneMask(user.phone || ""),
+          jobTitle: user.jobTitle || "",
           role: user.role,
           status: user.status,
           password: "",
@@ -115,6 +121,7 @@ export function UserFormDialog({
           name: "",
           email: "",
           phone: "",
+    jobTitle: "",
           role: "pdv",
           status: "active",
           password: "",
@@ -136,16 +143,8 @@ export function UserFormDialog({
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const applyPhoneMask = (value: string) => {
-    const numbers = value.replace(/\D/g, "");
-    if (numbers.length <= 2) return numbers;
-    if (numbers.length <= 6) return `(${numbers.slice(0, 2)}) ${numbers.slice(2)}`;
-    if (numbers.length <= 10) return `(${numbers.slice(0, 2)}) ${numbers.slice(2, 6)}-${numbers.slice(6)}`;
-    return `(${numbers.slice(0, 2)}) ${numbers.slice(2, 7)}-${numbers.slice(7, 11)}`;
-  };
-
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    updateFormData("phone", applyPhoneMask(e.target.value));
+    updateFormData("phone", phoneMask(e.target.value));
   };
 
   const validateField = (field: keyof FormErrors, value: string | undefined): string | undefined => {
@@ -172,7 +171,7 @@ export function UserFormDialog({
       if (err) { newErrors[field] = err; valid = false; }
     });
     setErrors(newErrors);
-    setTouched({ name: true, email: true, phone: true, role: true, status: true, password: true, imageUrl: true });
+    setTouched({ name: true, email: true, phone: true, jobTitle: true, role: true, status: true, password: true, imageUrl: true });
     return valid;
   };
 
@@ -345,7 +344,7 @@ export function UserFormDialog({
                 {/* Telefone */}
                 <div className="space-y-1.5 sm:col-span-1">
                   <Label className="text-xs font-medium text-slate-500 uppercase tracking-wide">
-                    Telefone
+                    Celular com WhatsApp
                   </Label>
                   <div className="relative">
                     <Input
@@ -355,6 +354,23 @@ export function UserFormDialog({
                       className="pl-9"
                     />
                     <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  </div>
+                </div>
+
+                {/* Função */}
+                <div className="space-y-1.5 sm:col-span-1">
+                  <Label className="text-xs font-medium text-slate-500 uppercase tracking-wide">
+                    Função na equipe
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      placeholder="Ex.: caixa, cozinha"
+                      value={formData.jobTitle}
+                      onChange={(e) => updateFormData("jobTitle", e.target.value)}
+                      maxLength={40}
+                      className="pl-9"
+                    />
+                    <BriefcaseBusiness className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                   </div>
                 </div>
               </div>

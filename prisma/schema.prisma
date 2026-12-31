@@ -32,6 +32,24 @@ model User {
   deliveryPreOrders PreOrder[] // Pré-pedidos atribuídos para entrega
   reviewedPaymentIntents PaymentIntent[] @relation("PaymentIntentReviewer")
   twoFactor         UserTwoFactor?
+  profile                UserProfile?
+}
+
+// Dados e preferências que a própria pessoa cuida em "Meu perfil". Fica fora de User pelo mesmo motivo do 2FA:
+// se a tabela ainda não existir no banco, o login e o resto do sistema continuam funcionando.
+model UserProfile {
+  userId      String    @id
+  displayName String? // como quer ser chamado: rastreio da entrega e conversas do WhatsApp
+  phone       String? // celular com WhatsApp, só dígitos com DDD
+  jobTitle    String? // função na equipe (texto livre; não dá permissão nenhuma)
+  homePage    String? // página que abre ao entrar (uma das HOME_PAGES do cargo)
+  themeMode   String? // light | dark
+  themeAccent String? // blue | emerald | amber | rose | violet
+  alerts      Json? // por aviso, os canais ligados (ver lib/profile/rules.ts)
+  lastLoginAt DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 // Verificação em duas etapas (app autenticador). Fica fora de User de propósito: se esta tabela ainda não

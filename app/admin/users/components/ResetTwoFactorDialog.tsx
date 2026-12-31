@@ -1,6 +1,7 @@
 "use client";
 
 import { errorMessage, twoFactorRequest, type TwoFactorStatus } from "@/app/components/two-factor/api";
+import { CodeOrRecoveryInput } from "@/app/components/two-factor/CodeInput";
 import { Button } from "@/app/components/ui/button";
 import {
   Dialog,
@@ -61,18 +62,24 @@ export function ResetTwoFactorDialog({ user, onClose, onReset }: ResetTwoFactorD
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-1.5 bg-[color:var(--card)] px-6 py-5">
-            <label htmlFor="reset-confirmation" className="text-sm font-medium text-[color:var(--foreground)]">
-              {asksCode ? "Código do seu aplicativo" : "Sua senha"}
-            </label>
-            <Input
-              id="reset-confirmation"
-              type={asksCode ? "text" : "password"}
-              autoComplete={asksCode ? "one-time-code" : "current-password"}
-              value={confirmation}
-              onChange={(event) => setConfirmation(event.target.value)}
-              disabled={asksCode === null}
-              required
-            />
+            {asksCode ? (
+              <CodeOrRecoveryInput label="Código do seu aplicativo" value={confirmation} onChange={setConfirmation} autoFocus />
+            ) : (
+              <>
+                <label htmlFor="reset-confirmation" className="text-sm font-medium text-[color:var(--foreground)]">
+                  Sua senha
+                </label>
+                <Input
+                  id="reset-confirmation"
+                  type="password"
+                  autoComplete="current-password"
+                  value={confirmation}
+                  onChange={(event) => setConfirmation(event.target.value)}
+                  disabled={asksCode === null}
+                  required
+                />
+              </>
+            )}
             {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
           </div>
           <DialogFooter className="justify-end">

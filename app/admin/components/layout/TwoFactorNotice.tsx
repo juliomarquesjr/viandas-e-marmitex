@@ -1,12 +1,12 @@
 "use client";
 
+import { ProfileDialog } from "@/app/components/profile/ProfileDialog";
 import {
   formatDay,
   TWO_FACTOR_CHANGED_EVENT,
   twoFactorRequest,
   type TwoFactorStatus,
 } from "@/app/components/two-factor/api";
-import { TwoFactorDialog } from "@/app/components/two-factor/TwoFactorDialog";
 import { Button } from "@/app/components/ui/button";
 import { ShieldCheck, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -64,7 +64,7 @@ export function TwoFactorNotice() {
           </button>
         </div>
       ) : null}
-      <TwoFactorDialog open={open} onOpenChange={setOpen} />
+      <ProfileDialog open={open} onOpenChange={setOpen} initialSection="security" />
     </>
   );
 }

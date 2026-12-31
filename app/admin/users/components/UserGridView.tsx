@@ -27,7 +27,8 @@ export type UserGridItem = {
   id: string;
   name: string;
   email: string;
-  phone?: string;
+  phone?: string | null;
+  jobTitle?: string | null;
   role: "admin" | "pdv";
   status: "active" | "inactive";
   imageUrl?: string;
@@ -185,6 +186,7 @@ function UserCard({
         <p className="font-medium text-slate-900 text-sm leading-tight line-clamp-2">
           {user.name}
         </p>
+        {user.jobTitle && <p className="truncate text-xs text-slate-600">{user.jobTitle}</p>}
 
         {/* Email */}
         <div className="flex items-center gap-1.5 text-xs text-slate-500">

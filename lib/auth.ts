@@ -2,6 +2,8 @@ import prisma from "@/lib/prisma";
 import NextAuth, { DefaultSession } from "next-auth"
 import CredentialsProvider from "next-auth/providers/credentials"
 import { AuthOptions } from "next-auth"
+import { registerLogin } from "@/lib/profile/login"
+import { sessionProfile } from "@/lib/profile/service"
 import { verifyStaffCredentials } from "@/lib/staff-login"
 import { TWO_FACTOR_LOGIN } from "@/lib/two-factor/errors"
 import {
@@ -18,6 +20,8 @@ declare module "next-auth" {
     user: {
       id: string;
       role: string;
+      displayName?: string | null;
+      homePage?: string | null;
     } & DefaultSession["user"]
   }
 
@@ -25,6 +29,8 @@ declare module "next-auth" {
     role: string;
     id: string;
     image?: string | null;
+    displayName?: string | null;
+    homePage?: string | null;
   }
 }
 
@@ -33,6 +39,8 @@ declare module "next-auth/jwt" {
     id: string;
     role: string;
     image?: string | null;
+    displayName?: string | null;
+    homePage?: string | null;
   }
 }
 
@@ -78,6 +86,7 @@ export const authOptions: AuthOptions = {
         if (!user) return null;
 
         await requireSecondFactor(user, credentials, req?.headers?.["user-agent"] ?? null);
+        await registerLogin(user, req?.headers?.["user-agent"] ?? null);
 
         return {
           id: user.id,
@@ -85,6 +94,7 @@ export const authOptions: AuthOptions = {
           email: user.email,
           role: user.role,
           image: user.imageUrl ?? null,
+          ...(await sessionProfile(user.id)),
         };
       }
     })
@@ -96,6 +106,8 @@ export const authOptions: AuthOptions = {
         token.role = user.role;
         token.image = user.image ?? null;
         token.picture = user.image ?? null;
+        token.displayName = user.displayName;
+        token.homePage = user.homePage;
       }
 
       // O conteúdo de `update()` vem do navegador e qualquer um pode forjá-lo (inclusive o cargo).
@@ -112,6 +124,7 @@ export const authOptions: AuthOptions = {
           token.image = current.imageUrl;
           // NextAuth usa `picture` em alguns fluxos internos; manter alinhado evita sessão sem foto no cliente.
           token.picture = current.imageUrl;
+          Object.assign(token, await sessionProfile(token.id));
         }
       }
 
@@ -121,6 +134,8 @@ export const authOptions: AuthOptions = {
       if (token && session.user) {
         session.user.id = token.id as string;
         session.user.role = token.role as string;
+        session.user.displayName = token.displayName ?? null;
+        session.user.homePage = token.homePage ?? null;
         const img =
           (token.image as string | null | undefined) ??
           (token.picture as string | null | undefined);
