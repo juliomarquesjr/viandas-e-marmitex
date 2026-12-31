@@ -99,7 +99,8 @@ export function toDraft(menu: MenuDTO, asCopy = false): Draft {
     sections: menu.sections.map((s) => ({
       key: newKey(),
       name: s.name,
-      items: s.items.map((i) => ({
+      // seção guardada vazia no rascunho: volta com a linha em branco para preencher
+      items: s.items.length === 0 ? [blankItem()] : s.items.map((i) => ({
         key: newKey(),
         name: i.name,
         description: i.description ?? "",

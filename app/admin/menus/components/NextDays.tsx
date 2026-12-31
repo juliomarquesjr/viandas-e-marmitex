@@ -2,7 +2,7 @@
 
 import { Button } from "@/app/components/ui/button";
 import { customerVisibility } from "@/lib/daily-menu";
-import { Check, Pencil, Plus } from "lucide-react";
+import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { dayNumber, dishLines, longDay, visibilityText, weekdayShort, type MenuOverview } from "../lib";
 import { StatusPill } from "./StatusPill";
 
@@ -16,10 +16,11 @@ interface Props {
   active: string | null;
   onEdit: (day: string) => void;
   onPublish: (day: string) => void;
+  onDelete: (day: string) => void;
 }
 
 /** Os dias logo depois de hoje: o que já está pronto e o que falta montar. */
-export function NextDays({ days, today, daysAhead, byDay, publishing, active, onEdit, onPublish }: Props) {
+export function NextDays({ days, today, daysAhead, byDay, publishing, active, onEdit, onPublish, onDelete }: Props) {
   return (
     <section aria-labelledby="menus-next" className="flex h-full flex-col gap-2.5">
       <h2 id="menus-next" className="text-lg font-bold text-[color:var(--foreground)]">
@@ -60,6 +61,11 @@ export function NextDays({ days, today, daysAhead, byDay, publishing, active, on
               )}
             </div>
             <div className="ml-auto flex gap-2">
+              {draft && (
+                <Button type="button" variant="outline" className="min-h-[44px] w-11 px-0" style={{ color: "var(--state-cobrar-fg)" }} onClick={() => onDelete(day)} aria-label={`Excluir o rascunho de ${longDay(day)}`} title="Excluir rascunho">
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              )}
               {!menu ? (
                 <Button type="button" className="min-h-[44px] font-bold" onClick={() => onEdit(day)}>
                   <Plus className="h-4 w-4" aria-hidden="true" />

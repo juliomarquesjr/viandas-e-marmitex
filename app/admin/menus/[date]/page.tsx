@@ -50,6 +50,8 @@ export default function MenuEditorPage() {
     }
     if (found.data.menu) {
       const loaded = toDraft(found.data.menu);
+      // rascunho antigo, salvo sem nenhuma seção: abre com uma para preencher
+      if (loaded.sections.length === 0) loaded.sections = emptyDraft().sections;
       setDraft(loaded);
       setBaseline(fingerprint(loaded));
       setExists(true);
@@ -260,12 +262,11 @@ export default function MenuEditorPage() {
                     <Switch checked={draft.showOrderButton} onCheckedChange={(v) => patch({ showOrderButton: v })} />
                     <span>Mostrar o botão “Fazer pedido” neste cardápio</span>
                   </label>
-                  <label className={`flex min-h-[44px] items-center gap-3 text-sm ${published ? "cursor-pointer" : "cursor-not-allowed opacity-50"}`}>
+                  <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm">
                     <input
                       type="checkbox"
                       className="h-5 w-5 accent-[color:var(--primary)]"
                       checked={draft.notifyCustomers}
-                      disabled={!published}
                       onChange={(e) => patch({ notifyCustomers: e.target.checked })}
                     />
                     <span>Avisar no sino do cliente quando publicar</span>

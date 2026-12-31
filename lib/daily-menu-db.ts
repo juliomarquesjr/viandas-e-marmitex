@@ -117,8 +117,9 @@ export async function saveMenu(date: string, input: MenuInput): Promise<MenuDTO>
   return saved;
 }
 
-export async function deleteMenu(date: string): Promise<boolean> {
-  const result = await prisma.dailyMenu.deleteMany({ where: { date } });
+/** Com `onlyDraft`, um cardápio publicado fica como está. */
+export async function deleteMenu(date: string, onlyDraft = false): Promise<boolean> {
+  const result = await prisma.dailyMenu.deleteMany({ where: { date, ...(onlyDraft ? { status: 'draft' } : {}) } });
   return result.count > 0;
 }
 
@@ -157,6 +158,7 @@ export async function listMenuSummaries(opts: ListOptions): Promise<MenuSummary[
 export async function listMenuOverviews(opts: ListOptions): Promise<MenuOverview[]> {
   return (await findRows(opts)).map((row) => ({
     ...summarizeMenu(row),
-    sections: row.sections.map((s) => ({ name: s.name, items: s.items.map((i) => i.name) })),
+    // a seção vazia de um rascunho só interessa a quem o edita
+    sections: row.sections.filter((s) => s.items.length > 0).map((s) => ({ name: s.name, items: s.items.map((i) => i.name) })),
   }));
 }

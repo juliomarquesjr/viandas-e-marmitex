@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { customerVisibility, frequentItems, isValidDay, isVisibleToCustomer, lastVisibleDay, parseDaysAhead, summarizeMenu, validateMenuInput, visibleFromDay, weekGroupLabel } from '../lib/daily-menu';
+import { customerVisibility, frequentItems, isValidDay, isVisibleToCustomer, lastVisibleDay, parseDaysAhead, summarizeMenu, usualSections, validateMenuInput, visibleFromDay, weekGroupLabel, withMissingSections } from '../lib/daily-menu';
 
 const menu = (over: Record<string, unknown> = {}) => ({
   status: 'published',
@@ -26,11 +26,16 @@ describe('validação do cardápio', () => {
     assert.equal(validateMenuInput(menu({ sections: [] })).ok, false);
     assert.equal(validateMenuInput(menu({ sections: [], status: 'draft' })).ok, true);
   });
-  it('só avisa o cliente quando publicado', () => {
+  it('rascunho guarda a seção com nome que ainda está vazia', () => {
+    const r = validateMenuInput(menu({ status: 'draft', sections: [{ name: 'Pratos', items: [] }, { name: 'Saladas', items: [{ name: 'Alface' }] }, { name: ' ', items: [] }] }));
+    assert.ok(r.ok);
+    assert.deepEqual(r.value.sections.map((s) => [s.name, s.items.length]), [['Pratos', 0], ['Saladas', 1]]);
+  });
+  it('guarda no rascunho a escolha de avisar o cliente', () => {
     const draft = validateMenuInput(menu({ status: 'draft', notifyCustomers: true }));
     const pub = validateMenuInput(menu({ notifyCustomers: true }));
     assert.ok(draft.ok && pub.ok);
-    assert.equal(draft.value.notifyCustomers, false);
+    assert.equal(draft.value.notifyCustomers, true);
     assert.equal(pub.value.notifyCustomers, true);
   });
   it('rejeita situação desconhecida e excesso de seções/itens', () => {
@@ -87,4 +92,15 @@ it('itens já usados: os da seção, do mais frequente ao menos, sem os que já 
   assert.deepEqual(frequentItems(menus, 'Pratos principais', ['FRANGO']), ['Bife', 'Peixe']);
   assert.deepEqual(frequentItems(menus, 'Acompanhamentos', [], 1), ['Arroz']);
   assert.deepEqual(frequentItems(menus, 'Sobremesa', []), []);
+});
+
+it('seções de costume: as do último publicado, e as que faltam entram no lugar sem mudar a ordem das outras', () => {
+  const m = (status: 'draft' | 'published', ...names: string[]) => ({ status, sections: names.map((name) => ({ name, items: ['x'] })) });
+  assert.deepEqual(usualSections([m('draft', 'Só uma'), m('published', 'A', 'B', 'C')]), ['A', 'B', 'C']);
+  assert.deepEqual(usualSections([m('draft', 'Só uma')]), ['Pratos principais', 'Acompanhamentos']);
+  const fill = (...names: string[]) => withMissingSections(names.map((name) => ({ name })), ['A', 'B', 'C'], (name) => ({ name })).map((s) => s.name);
+  assert.deepEqual(fill(), ['A', 'B', 'C']);
+  assert.deepEqual(fill('b'), ['A', 'b', 'C']);
+  assert.deepEqual(fill('X', 'A'), ['X', 'A', 'B', 'C']);
+  assert.deepEqual(fill('C', 'A', 'B'), ['C', 'A', 'B']);
 });

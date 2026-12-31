@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/app/components/ui/button";
-import { Copy, Eye, Lock, MessageCircle, Pencil, Plus, Send } from "lucide-react";
+import { Copy, Eye, Lock, MessageCircle, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { longDay, type MenuOverview } from "../lib";
 
 interface Props {
@@ -12,13 +12,14 @@ interface Props {
   onCopy: () => void;
   onPublish: () => void;
   onSend: () => void;
+  onDelete: () => void;
 }
 
 const action =
   "inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-current px-4 text-sm font-bold transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-offset-2 focus-visible:ring-offset-transparent disabled:opacity-60";
 
 /** O cardápio de hoje, grande: é o que o cliente está vendo agora (ou o que falta publicar). */
-export function TodayCard({ today, menu, publishing, onEdit, onCopy, onPublish, onSend }: Props) {
+export function TodayCard({ today, menu, publishing, onEdit, onCopy, onPublish, onSend, onDelete }: Props) {
   const heading = (
     <h2 id="menus-today" className="text-lg font-bold sm:text-xl">
       Hoje, {longDay(today)}
@@ -110,6 +111,12 @@ export function TodayCard({ today, menu, publishing, onEdit, onCopy, onPublish, 
           <button type="button" className={action} onClick={onCopy}>
             <Copy className="h-4 w-4" aria-hidden="true" />
             Copiar para outro dia
+          </button>
+        )}
+        {!published && (
+          <button type="button" className={action} onClick={onDelete}>
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            Excluir rascunho
           </button>
         )}
       </div>
