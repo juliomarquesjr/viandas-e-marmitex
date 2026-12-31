@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectBox } from "@/app/components/ui/select";
 import {
     Barcode,
     Check,
@@ -462,19 +463,17 @@ export function ProductFormDialog({
                   </Label>
                   <div className="flex gap-2">
                     <div className="relative flex-1">
-                      <select
+                      <SelectBox
                         id="category"
                         value={formData.category_id || ""}
-                        onChange={(e) => updateFormData("category_id", e.target.value)}
-                        className="w-full pl-9 pr-4 py-2 rounded-lg border border-slate-200 focus:border-primary focus:ring-2 focus:ring-primary/15 focus:outline-none text-sm bg-white appearance-none"
-                      >
-                        <option value="">Selecione uma categoria</option>
-                        {categories.map((category) => (
-                          <option key={category.id} value={category.id}>
-                            {category.name}
-                          </option>
-                        ))}
-                      </select>
+                        onValueChange={(v) => updateFormData("category_id", v)}
+                        options={[
+                          { value: "", label: "Selecione uma categoria" },
+                          ...categories.map((c) => ({ value: c.id, label: c.name })),
+                        ]}
+                        aria-label="Categoria"
+                        className="pl-9"
+                      />
                       <Tag className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
                     </div>
                     <Button
@@ -487,7 +486,7 @@ export function ProductFormDialog({
                         setQuickAddIcon(null);
                         setIsQuickAddOpen(true);
                       }}
-                      className="flex-shrink-0 h-9 w-9"
+                      className="flex-shrink-0 h-10 w-10"
                     >
                       <Plus className="h-3.5 w-3.5" />
                     </Button>
@@ -575,18 +574,18 @@ export function ProductFormDialog({
                     Tipo de Produto <span className="text-red-400">*</span>
                   </Label>
                   <div className="relative">
-                    <select
+                    <SelectBox
                       id="productType"
                       value={formData.productType || ""}
-                      onChange={(e) => updateFormData("productType", e.target.value)}
-                      className={`w-full pl-9 pr-4 py-2 rounded-lg border focus:ring-2 focus:ring-primary/15 focus:outline-none text-sm bg-white appearance-none ${
-                        err("productType") || "border-slate-200 focus:border-primary"
-                      }`}
-                    >
-                      <option value="">Selecione um tipo</option>
-                      <option value="sellable">Produto Vendável</option>
-                      <option value="addon">Adicional/Complemento</option>
-                    </select>
+                      onValueChange={(v) => updateFormData("productType", v)}
+                      options={[
+                        { value: "sellable", label: "Produto Vendável" },
+                        { value: "addon", label: "Adicional/Complemento" },
+                      ]}
+                      placeholder="Selecione um tipo"
+                      aria-label="Tipo de produto"
+                      className={`pl-9 ${err("productType")}`}
+                    />
                     <Tag className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
                   </div>
                   {errText("productType") && (

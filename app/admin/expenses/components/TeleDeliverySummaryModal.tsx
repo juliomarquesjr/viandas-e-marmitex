@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/app/components/ui/date-field";
 import { Button } from "@/app/components/ui/button";
 import {
   Dialog,
@@ -9,10 +10,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/app/components/ui/dialog";
-import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select";
-import { Calendar, ExternalLink, FileText, Package, Printer, Truck } from "lucide-react";
+import { ExternalLink, FileText, Package, Printer, Truck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { localDateString, todaySP } from "@/lib/date-range";
 
@@ -192,13 +192,11 @@ export function TeleDeliverySummaryModal({
                 Data inicial
               </Label>
               <div className="relative">
-                <Input
-                  type="date"
+                <DateField
                   value={startDate}
-                  onChange={(e) => handleStartDateChange(e.target.value)}
-                  className={`pl-9 ${dateError && startDate > endDate ? "border-red-400 focus:ring-red-400/20" : ""}`}
+                  onValueChange={handleStartDateChange}
+                  className={dateError && startDate > endDate ? "border-red-400 focus:ring-red-400/20" : ""}
                 />
-                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
               </div>
             </div>
 
@@ -207,13 +205,11 @@ export function TeleDeliverySummaryModal({
                 Data final
               </Label>
               <div className="relative">
-                <Input
-                  type="date"
+                <DateField
                   value={endDate}
-                  onChange={(e) => handleEndDateChange(e.target.value)}
-                  className={`pl-9 ${dateError && endDate < startDate ? "border-red-400 focus:ring-red-400/20" : ""}`}
+                  onValueChange={handleEndDateChange}
+                  className={dateError && endDate < startDate ? "border-red-400 focus:ring-red-400/20" : ""}
                 />
-                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
               </div>
             </div>
           </div>

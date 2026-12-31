@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/app/components/ui/date-field";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -202,11 +203,10 @@ export function SalesFilter({ onFilterChange, className }: SalesFilterProps) {
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-foreground">Data Início</label>
                   <div className="relative">
-                    <Input
-                      type="date"
+                    <DateField
                       value={dateFilter.start}
-                      onChange={(e) => setDateFilter((prev) => ({ ...prev, start: e.target.value }))}
-                      className="w-full px-4 py-3 text-base rounded-xl border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                      onValueChange={(day) => setDateFilter((prev) => ({ ...prev, start: day }))}
+                      className="h-12 px-4 pl-10 text-base"
                     />
                   </div>
                 </div>
@@ -215,11 +215,10 @@ export function SalesFilter({ onFilterChange, className }: SalesFilterProps) {
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-foreground">Data Fim</label>
                   <div className="relative">
-                    <Input
-                      type="date"
+                    <DateField
                       value={dateFilter.end}
-                      onChange={(e) => setDateFilter((prev) => ({ ...prev, end: e.target.value }))}
-                      className="w-full px-4 py-3 text-base rounded-xl border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                      onValueChange={(day) => setDateFilter((prev) => ({ ...prev, end: day }))}
+                      className="h-12 px-4 pl-10 text-base"
                     />
                   </div>
                 </div>

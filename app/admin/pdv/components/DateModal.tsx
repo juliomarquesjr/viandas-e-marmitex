@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/app/components/ui/date-field";
 import { Calendar } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import {
@@ -10,7 +11,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/app/components/ui/dialog";
-import { Input } from "@/app/components/ui/input";
 
 interface DateModalProps {
   open: boolean;
@@ -52,12 +52,11 @@ export function DateModal({
         <div className="space-y-4 px-6 py-5">
           <div className="space-y-2">
             <label className="text-sm font-medium">Data da Venda</label>
-            <Input
-              type="date"
+            <DateField
+              required
               value={customSaleDate || getTodayDate()}
-              onChange={(e) => setCustomSaleDate(e.target.value)}
+              onValueChange={setCustomSaleDate}
               max={getTodayDate()}
-              className="w-full"
             />
             <p className="text-xs text-muted-foreground">
               {customSaleDate

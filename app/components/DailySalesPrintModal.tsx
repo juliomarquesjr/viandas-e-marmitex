@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/app/components/ui/date-field";
 import { Button } from "@/app/components/ui/button";
 import {
   Dialog,
@@ -9,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/app/components/ui/dialog";
-import { Calendar, ExternalLink, FileText, Printer } from "lucide-react";
+import { ExternalLink, FileText, Printer } from "lucide-react";
 import { useState } from "react";
 import { todaySP } from "@/lib/date-range";
 
@@ -74,15 +75,10 @@ export function DailySalesPrintModal({
           <SectionDivider label="Data" />
 
           <div className="relative">
-            <div className="pointer-events-none absolute inset-y-0 left-3 flex items-center">
-              <Calendar className="h-4 w-4 text-slate-400" />
-            </div>
-            <input
+            <DateField
               id="print-date"
-              type="date"
               value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="w-full h-10 pl-9 pr-3 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+              onValueChange={setSelectedDate}
             />
           </div>
 

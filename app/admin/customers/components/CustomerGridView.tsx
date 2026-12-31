@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectBox } from "@/app/components/ui/select";
 import * as React from "react";
 import Link from "next/link";
 import { Card, CardContent } from "@/app/components/ui/card";
@@ -312,18 +313,14 @@ export function CustomerGridView({
         </div>
 
         <div className="flex items-center gap-2">
-          <select
+          <SelectBox
             id="grid-page-size"
-            value={pageSize}
-            onChange={(e) => onPageSizeChange(Number(e.target.value))}
-            className="h-8 rounded-md border border-slate-300 bg-white px-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-          >
-            {pageSizeOptions.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
+            value={String(pageSize)}
+            onValueChange={(v) => onPageSizeChange(Number(v))}
+            options={pageSizeOptions.map((n) => ({ value: String(n), label: n }))}
+            aria-label="Registros por página"
+            className="h-8 w-[76px] rounded-md px-2 py-1"
+          />
 
           <div className="flex items-center gap-1">
             <Button

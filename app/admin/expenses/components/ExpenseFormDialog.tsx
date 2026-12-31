@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/app/components/ui/date-field";
 import { useToast } from "@/app/components/Toast";
 import { Button } from "@/app/components/ui/button";
 import {
@@ -31,7 +32,6 @@ import {
   SupplierType,
 } from "@/lib/types";
 import {
-  Calendar,
   CreditCard,
   DollarSign,
   FileText,
@@ -288,17 +288,15 @@ export function ExpenseFormDialog({
                   Data <span className="text-red-400">*</span>
                 </Label>
                 <div className="relative">
-                  <Input
-                    type="date"
+                  <DateField
                     value={formData.date}
-                    onChange={(e) => {
-                      setFormData((f) => ({ ...f, date: e.target.value }));
+                    onValueChange={(day) => {
+                      setFormData((f) => ({ ...f, date: day }));
                       if (touched.date) setErrors((er) => ({ ...er, date: undefined }));
                     }}
                     onBlur={() => handleBlur("date")}
-                    className={`pl-9 ${err("date")}`}
+                    className={err("date")}
                   />
-                  <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                 </div>
                 {touched.date && errors.date && (
                   <p className="text-xs text-red-500">{errors.date}</p>
@@ -326,7 +324,7 @@ export function ExpenseFormDialog({
                       <SelectTrigger className={`pl-9 ${err("typeId")}`}>
                         <SelectValue placeholder="Selecione o tipo" />
                       </SelectTrigger>
-                      <SelectContent className="z-[9999] bg-white border border-slate-200 shadow-lg" position="popper" side="bottom" align="start">
+                      <SelectContent>
                         {expenseTypes.map((t) => (
                           <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
                         ))}
@@ -356,7 +354,7 @@ export function ExpenseFormDialog({
                       <SelectTrigger className={`pl-9 ${err("supplierTypeId")}`}>
                         <SelectValue placeholder="Selecione o fornecedor" />
                       </SelectTrigger>
-                      <SelectContent className="z-[9999] bg-white border border-slate-200 shadow-lg" position="popper" side="bottom" align="start">
+                      <SelectContent>
                         {supplierTypes.map((t) => (
                           <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
                         ))}
@@ -390,7 +388,7 @@ export function ExpenseFormDialog({
                     <SelectTrigger className={`pl-9 ${err("paymentMethodId")}`}>
                       <SelectValue placeholder="Selecione a forma de pagamento" />
                     </SelectTrigger>
-                    <SelectContent className="z-[9999] bg-white border border-slate-200 shadow-lg" position="popper" side="bottom" align="start">
+                    <SelectContent>
                       {paymentMethods.filter((m) => m.active).map((m) => (
                         <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>
                       ))}

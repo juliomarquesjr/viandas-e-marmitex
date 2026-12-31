@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/app/components/ui/date-field";
 import { fetchAllPages } from "@/lib/paginated-fetch";
 
 import {
@@ -541,13 +542,12 @@ export function BudgetModal({
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-1.5">
                             <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Data de Início</label>
-                            <Input
-                                type="date"
+                            <DateField
                                 value={startDate}
-                                onChange={(e) => {
-                                    setStartDate(e.target.value);
-                                    if (e.target.value && endDate && new Date(e.target.value) <= new Date(endDate)) {
-                                        setCurrentMonth(new Date(e.target.value + 'T00:00:00'));
+                                onValueChange={(day) => {
+                                    setStartDate(day);
+                                    if (day && endDate && new Date(day) <= new Date(endDate)) {
+                                        setCurrentMonth(new Date(day + 'T00:00:00'));
                                     }
                                 }}
                                 max={endDate || undefined}
@@ -555,13 +555,12 @@ export function BudgetModal({
                         </div>
                         <div className="space-y-1.5">
                             <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Data de Fim</label>
-                            <Input
-                                type="date"
+                            <DateField
                                 value={endDate}
-                                onChange={(e) => {
-                                    setEndDate(e.target.value);
-                                    if (e.target.value && startDate && new Date(e.target.value) >= new Date(startDate)) {
-                                        setCurrentMonth(new Date(e.target.value + 'T00:00:00'));
+                                onValueChange={(day) => {
+                                    setEndDate(day);
+                                    if (day && startDate && new Date(day) >= new Date(startDate)) {
+                                        setCurrentMonth(new Date(day + 'T00:00:00'));
                                     }
                                 }}
                                 min={startDate || undefined}

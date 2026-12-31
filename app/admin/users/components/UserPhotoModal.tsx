@@ -455,7 +455,7 @@ export function UserPhotoModal({
                           <SelectTrigger className="w-full">
                             <SelectValue placeholder="Selecione uma câmera" />
                           </SelectTrigger>
-                          <SelectContent className="z-[9999] bg-white border border-slate-200 shadow-lg" position="popper" side="bottom" align="start">
+                          <SelectContent>
                             {videoDevices.map((device) => (
                               <SelectItem key={device.deviceId} value={device.deviceId}>
                                 {device.label || `Câmera ${videoDevices.indexOf(device) + 1}`}

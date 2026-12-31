@@ -1,9 +1,9 @@
 "use client";
 
-import { BarChart3, Calendar, Loader2 } from "lucide-react";
+import { DateField } from "@/app/components/ui/date-field";
+import { BarChart3, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "../../../components/ui/button";
-import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
 import {
   Dialog,
@@ -180,18 +180,15 @@ export function GenerateProfitReportDialog({
                   Data Inicial <span className="text-red-400">*</span>
                 </Label>
                 <div className="relative">
-                  <Input
-                    type="date"
+                  <DateField
                     value={startDate}
-                    onChange={(e) => {
-                      setStartDate(e.target.value);
+                    onValueChange={(day) => {
+                      setStartDate(day);
                       setSelectedPeriod("custom");
                     }}
                     required
                     disabled={isLoading}
-                    className="pl-9"
                   />
-                  <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                 </div>
               </div>
 
@@ -200,18 +197,15 @@ export function GenerateProfitReportDialog({
                   Data Final <span className="text-red-400">*</span>
                 </Label>
                 <div className="relative">
-                  <Input
-                    type="date"
+                  <DateField
                     value={endDate}
-                    onChange={(e) => {
-                      setEndDate(e.target.value);
+                    onValueChange={(day) => {
+                      setEndDate(day);
                       setSelectedPeriod("custom");
                     }}
                     required
                     disabled={isLoading}
-                    className="pl-9"
                   />
-                  <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                 </div>
               </div>
             </div>

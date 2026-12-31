@@ -1,6 +1,7 @@
 "use client";
 
-import { Camera, Eye, EyeOff, Lock, LogOut, MapPin, MessageCircle, Palette, Pencil, User } from "lucide-react";
+import { Camera, Check, ChevronDown, Eye, EyeOff, Lock, LogOut, MapPin, MessageCircle, Palette, Pencil, User } from "lucide-react";
+import * as SelectPrimitive from "@radix-ui/react-select";
 import { signOut } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -109,28 +110,46 @@ function SelectField({
   onValue,
   options,
   placeholder,
-  ...rest
-}: Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "id" | "value" | "onChange"> & {
+  autoComplete,
+}: {
   id: string;
   label: string;
   value: string;
   onValue: (value: string) => void;
   options: readonly string[];
   placeholder: string;
+  autoComplete?: string;
 }) {
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useEffect(() => setHost(document.querySelector<HTMLElement>("[data-customer-scope]")), []);
   // um valor antigo fora da lista continua aparecendo, para não sumir sem o cliente perceber
   const list = value && !options.includes(value) ? [value, ...options] : options;
   return (
     <div className="c-field">
       <label htmlFor={id}>{label}</label>
-      <select id={id} value={value} onChange={(e) => onValue(e.target.value)} {...rest}>
-        <option value="">{placeholder}</option>
-        {list.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
+      <SelectPrimitive.Root value={value} onValueChange={onValue} autoComplete={autoComplete}>
+        <SelectPrimitive.Trigger id={id} className="c-select">
+          <SelectPrimitive.Value placeholder={placeholder} />
+          <SelectPrimitive.Icon asChild>
+            <ChevronDown size={18} aria-hidden="true" />
+          </SelectPrimitive.Icon>
+        </SelectPrimitive.Trigger>
+        {/* dentro do escopo, para herdar o tema da área do cliente */}
+        <SelectPrimitive.Portal container={host}>
+          <SelectPrimitive.Content className="c-select-list" position="popper" sideOffset={6} collisionPadding={12}>
+            <SelectPrimitive.Viewport>
+              {["", ...list].map((option) => (
+                <SelectPrimitive.Item key={option} value={option} className="c-select-item">
+                  <SelectPrimitive.ItemText>{option || placeholder}</SelectPrimitive.ItemText>
+                  <SelectPrimitive.ItemIndicator>
+                    <Check size={18} aria-hidden="true" />
+                  </SelectPrimitive.ItemIndicator>
+                </SelectPrimitive.Item>
+              ))}
+            </SelectPrimitive.Viewport>
+          </SelectPrimitive.Content>
+        </SelectPrimitive.Portal>
+      </SelectPrimitive.Root>
     </div>
   );
 }

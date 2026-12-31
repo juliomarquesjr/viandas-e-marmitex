@@ -1,8 +1,8 @@
 "use client";
 
+import { DateField } from "@/app/components/ui/date-field";
 import { Button } from "@/app/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/app/components/ui/dialog";
-import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { Copy } from "lucide-react";
 import { useState } from "react";
@@ -37,7 +37,7 @@ export function CopyMenuDialog({ source, suggestedDay, taken, onClose, onConfirm
           <Label htmlFor="menu-copy-day" className="mb-1.5 block text-sm font-semibold">
             Para o dia
           </Label>
-          <Input id="menu-copy-day" type="date" value={day} onChange={(e) => setDay(e.target.value)} className="min-h-[44px]" />
+          <DateField id="menu-copy-day" value={day} onValueChange={setDay} className="min-h-[44px]" />
           {day && (
             <p className="mt-1.5 text-sm text-[color:var(--muted-foreground-strong)]">
               {same ? "Escolha um dia diferente do original." : taken(day) ? `${longDay(day)} já tem cardápio. A cópia troca os itens dele quando você salvar.` : longDay(day)}
