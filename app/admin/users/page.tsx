@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useSession } from "next-auth/react";
+import { phoneMask } from "@/lib/profile/rules";
 import { ProtectedRoute } from "@/app/components/ProtectedRoute";
 import { useToast } from "../../components/Toast";
 import { DeleteConfirmDialog } from "../../components/DeleteConfirmDialog";
@@ -26,9 +27,12 @@ import {
   Edit,
   Trash2,
   Shield,
+  ShieldCheck,
+  ShieldOff,
   User,
   ScanFace,
 } from "lucide-react";
+import { ResetTwoFactorDialog } from "./components/ResetTwoFactorDialog";
 import { UserStatsCards } from "./components/UserStatsCards";
 import { UsersPageSkeleton } from "./components/UsersPageSkeleton";
 import { UserGridView } from "./components/UserGridView";
@@ -42,11 +46,13 @@ type User = {
   id: string;
   name: string;
   email: string;
-  phone?: string;
+  phone?: string | null;
+  jobTitle?: string | null;
   role: "admin" | "pdv";
   status: "active" | "inactive";
   imageUrl?: string;
   facialImageUrl?: string;
+  twoFactorEnabled?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -60,11 +66,14 @@ function UserActionsMenu({
   onEdit,
   onDelete,
   onFacialCapture,
+  onResetTwoFactor,
 }: {
   user: User;
   onEdit: () => void;
   onDelete: () => void;
   onFacialCapture: () => void;
+  /** Ausente quando o usuário não usa a verificação em duas etapas (ou é o próprio administrador). */
+  onResetTwoFactor?: () => void;
 }) {
   const [open, setOpen] = React.useState(false);
 
@@ -105,6 +114,19 @@ function UserActionsMenu({
           <Edit className="h-4 w-4 mr-2 text-slate-400" />
           Editar
         </button>
+        {onResetTwoFactor && (
+          <button
+            type="button"
+            className="flex items-center w-full whitespace-nowrap px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-sm"
+            onClick={() => {
+              setOpen(false);
+              onResetTwoFactor();
+            }}
+          >
+            <ShieldOff className="h-4 w-4 mr-2 text-slate-400" />
+            Redefinir duas etapas
+          </button>
+        )}
         <button
           type="button"
           className="flex items-center w-full whitespace-nowrap px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-sm"
@@ -189,6 +211,10 @@ export default function AdminUsersPage() {
   const [facialModalOpen, setFacialModalOpen] = React.useState(false);
   const [selectedUserForFacial, setSelectedUserForFacial] = React.useState<User | null>(null);
 
+  // Redefinição da verificação em duas etapas
+  const [resettingUser, setResettingUser] = React.useState<User | null>(null);
+  const canResetTwoFactor = (user: User) => !!user.twoFactorEnabled && user.id !== session?.user?.id;
+
   // Debounce da busca
   React.useEffect(() => {
     const timer = setTimeout(() => {
@@ -256,7 +282,8 @@ export default function AdminUsersPage() {
       const userData = {
         name: formData.name,
         email: formData.email,
-        phone: formData.phone || undefined,
+        phone: formData.phone,
+        jobTitle: formData.jobTitle,
         role: formData.role,
         status: formData.status,
         password: formData.password || undefined,
@@ -277,7 +304,7 @@ export default function AdminUsersPage() {
 
         const updatedUser = await response.json();
         setUsers((prev) =>
-          prev.map((u) => (u.id === updatedUser.id ? updatedUser : u))
+          prev.map((u) => (u.id === updatedUser.id ? { ...u, ...updatedUser } : u))
         );
 
         if (
@@ -385,8 +412,14 @@ export default function AdminUsersPage() {
           </div>
           <div className="min-w-0">
             <p className="truncate text-base font-semibold text-[color:var(--foreground)]">{user.name}</p>
-            <p className="text-xs text-[color:var(--muted-foreground)]">
+            {user.jobTitle && <p className="truncate text-xs text-[color:var(--foreground)]">{user.jobTitle}</p>}
+            <p className="flex items-center gap-1.5 text-xs text-[color:var(--muted-foreground)]">
               {new Date(user.createdAt).toLocaleDateString("pt-BR")}
+              {user.twoFactorEnabled && (
+                <span className="inline-flex items-center gap-0.5 text-emerald-700" title="Usa a verificação em duas etapas">
+                  <ShieldCheck className="h-3.5 w-3.5" /> 2 etapas
+                </span>
+              )}
             </p>
           </div>
         </div>
@@ -404,7 +437,7 @@ export default function AdminUsersPage() {
           {user.phone && (
             <div className="flex items-center gap-1.5 text-xs text-[color:var(--muted-foreground)]">
               <Phone className="h-3 w-3 shrink-0" />
-              {user.phone}
+              {phoneMask(user.phone)}
             </div>
           )}
         </div>
@@ -468,6 +501,7 @@ export default function AdminUsersPage() {
           onEdit={() => openForm(user)}
           onDelete={() => handleDeleteClick(user)}
           onFacialCapture={() => handleFacialCapture(user)}
+          onResetTwoFactor={canResetTwoFactor(user) ? () => setResettingUser(user) : undefined}
         />
       ),
     },
@@ -569,6 +603,8 @@ export default function AdminUsersPage() {
                   if (user) handleDeleteClick(user);
                 }}
                 onFacialCapture={handleFacialCapture}
+                canResetTwoFactor={canResetTwoFactor}
+                onResetTwoFactor={setResettingUser}
                 pagination={{
                   page: currentPage,
                   pageSize: itemsPerPage,
@@ -613,6 +649,18 @@ export default function AdminUsersPage() {
           }}
           isLoading={isDeletingUser}
         />
+
+        {resettingUser && (
+          <ResetTwoFactorDialog
+            user={resettingUser}
+            onClose={() => setResettingUser(null)}
+            onReset={() => {
+              showToast("Verificação em duas etapas redefinida.", "success");
+              setResettingUser(null);
+              void loadUsers();
+            }}
+          />
+        )}
 
         {/* Modal de Captura Facial */}
         {facialModalOpen && selectedUserForFacial && (

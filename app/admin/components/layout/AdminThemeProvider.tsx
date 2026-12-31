@@ -1,14 +1,12 @@
 "use client";
 
 import * as React from "react";
+import { THEME_ACCENTS, THEME_MODES, type Theme, type ThemeAccent, type ThemeMode } from "@/lib/profile/rules";
+import { useAccountProfile } from "../account/AccountProfileProvider";
 
-export type AdminThemeMode = "light" | "dark";
-export type AdminThemeAccent = "blue" | "emerald" | "amber" | "rose" | "violet";
-
-export interface AdminThemePreferences {
-  mode: AdminThemeMode;
-  accent: AdminThemeAccent;
-}
+export type AdminThemeMode = ThemeMode;
+export type AdminThemeAccent = ThemeAccent;
+export type AdminThemePreferences = Theme;
 
 interface AdminThemeAccentOption {
   id: AdminThemeAccent;
@@ -36,7 +34,7 @@ const DEFAULT_PREFERENCES: AdminThemePreferences = {
 export const ADMIN_THEME_ACCENTS: AdminThemeAccentOption[] = [
   { id: "blue", label: "Azul", primary: "#2563eb", hover: "#1d4ed8", rgb: "37 99 235" },
   { id: "emerald", label: "Verde", primary: "#059669", hover: "#047857", rgb: "5 150 105" },
-  { id: "amber", label: "Ambar", primary: "#d97706", hover: "#b45309", rgb: "217 119 6" },
+  { id: "amber", label: "Âmbar", primary: "#d97706", hover: "#b45309", rgb: "217 119 6" },
   { id: "rose", label: "Rosa", primary: "#e11d48", hover: "#be123c", rgb: "225 29 72" },
   { id: "violet", label: "Violeta", primary: "#7c3aed", hover: "#6d28d9", rgb: "124 58 237" },
 ];
@@ -44,11 +42,11 @@ export const ADMIN_THEME_ACCENTS: AdminThemeAccentOption[] = [
 const AdminThemeContext = React.createContext<AdminThemeContextValue | undefined>(undefined);
 
 function isThemeMode(value: unknown): value is AdminThemeMode {
-  return value === "light" || value === "dark";
+  return THEME_MODES.some((mode) => mode === value);
 }
 
 function isThemeAccent(value: unknown): value is AdminThemeAccent {
-  return ADMIN_THEME_ACCENTS.some((accent) => accent.id === value);
+  return THEME_ACCENTS.some((accent) => accent === value);
 }
 
 function readStoredPreferences(): AdminThemePreferences {
@@ -57,7 +55,7 @@ function readStoredPreferences(): AdminThemePreferences {
   }
 
   try {
-    const rawValue = window.sessionStorage.getItem(STORAGE_KEY);
+    const rawValue = window.localStorage.getItem(STORAGE_KEY);
 
     if (!rawValue) {
       return DEFAULT_PREFERENCES;
@@ -133,23 +131,34 @@ export function AdminThemeProvider({ children }: { children: React.ReactNode }) 
     }
 
     try {
-      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
     } catch {
-      // Ignora indisponibilidade do sessionStorage sem quebrar a UI.
+      // Ignora indisponibilidade do localStorage sem quebrar a UI.
     }
   }, [preferences]);
 
-  const setMode = React.useCallback((mode: AdminThemeMode) => {
-    setPreferences((current) => ({ ...current, mode }));
-  }, []);
+  // O tema é da conta: vale em qualquer aparelho. O navegador só guarda uma cópia, para a tela já abrir certa.
+  const { profile, save } = useAccountProfile();
+  const loadedRef = React.useRef(false);
+  React.useEffect(() => {
+    // só na primeira leitura: depois disso, o que está na tela é sempre mais novo que a resposta do servidor
+    if (!profile?.available || loadedRef.current) return;
+    loadedRef.current = true;
+    setPreferences(profile.theme ?? DEFAULT_PREFERENCES);
+  }, [profile]);
 
-  const setAccent = React.useCallback((accent: AdminThemeAccent) => {
-    setPreferences((current) => ({ ...current, accent }));
-  }, []);
-
-  const resetPreferences = React.useCallback(() => {
-    setPreferences(DEFAULT_PREFERENCES);
-  }, []);
+  const change = React.useCallback(
+    (theme: AdminThemePreferences) => {
+      loadedRef.current = true;
+      setPreferences(theme);
+      // sem conexão ou sem a tabela, o tema continua valendo neste navegador
+      save({ theme }).catch(() => undefined);
+    },
+    [save],
+  );
+  const setMode = React.useCallback((mode: AdminThemeMode) => change({ ...preferences, mode }), [change, preferences]);
+  const setAccent = React.useCallback((accent: AdminThemeAccent) => change({ ...preferences, accent }), [change, preferences]);
+  const resetPreferences = React.useCallback(() => change(DEFAULT_PREFERENCES), [change]);
 
   const accentOption = React.useMemo(
     () =>

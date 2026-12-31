@@ -5,6 +5,7 @@ import {
   CalendarDays,
   ChefHat,
   CircleHelp,
+  CircleUserRound,
   Clock,
   LayoutDashboard,
   LogOut,
@@ -18,6 +19,7 @@ import type { Session } from "next-auth";
 import { Badge } from "@/app/components/ui/badge";
 import { Button } from "@/app/components/ui/button";
 import { Kbd } from "@/app/components/ui/kbd";
+import { ProfileDialog } from "@/app/components/profile/ProfileDialog";
 import { RoHeaderButton } from "@/app/admin/components/ro/header-button";
 
 interface PDVHeaderProps {
@@ -43,6 +45,7 @@ export function PDVHeader({
 }: PDVHeaderProps) {
   const isAdmin = session?.user?.role === "admin";
 
+  const [profileOpen, setProfileOpen] = useState(false);
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
     setNow(new Date());
@@ -152,6 +155,16 @@ export function PDVHeader({
 
         <RoHeaderButton className="h-10 w-10" />
 
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => setProfileOpen(true)}
+          title="Meu perfil"
+          aria-label="Meu perfil"
+        >
+          <CircleUserRound className="h-4 w-4" />
+        </Button>
+
         {isAdmin && (
           <Button
             variant="ghost"
@@ -200,6 +213,8 @@ export function PDVHeader({
           <LogOut className="h-4 w-4" />
         </Button>
       </div>
+
+      <ProfileDialog open={profileOpen} onOpenChange={setProfileOpen} />
     </header>
   );
 }

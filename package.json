@@ -25,7 +25,7 @@
     "seed:users": "npx tsx scripts/seed-users.ts",
     "seed:all": "npm run seed:categories && npm run seed:products && npm run seed:customers && npm run seed:users",
     "test": "tsx --test tests/*.test.ts",
-    "test:api": "tsx --test tests/api/auth-matrix.test.ts"
+    "test:api": "tsx --test --test-concurrency=1 tests/api/*.test.ts"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

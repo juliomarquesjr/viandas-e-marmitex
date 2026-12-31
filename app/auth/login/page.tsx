@@ -1,6 +1,7 @@
 "use client";
 
 import { BrandBackdrop } from "@/app/components/BrandBackdrop";
+import { TwoFactorSetup } from "@/app/components/two-factor/TwoFactorSetup";
 import { useToast } from "@/app/components/Toast";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
@@ -11,10 +12,19 @@ import {
   profileInitials,
   profileLabel,
   rememberLogin,
+  type LoginMethod,
   type RecentLogin,
 } from "@/lib/auth/recent-logins";
+import {
+  isSecondStep,
+  TWO_FACTOR_LOGIN,
+  TWO_FACTOR_MESSAGES,
+  type PendingLogin,
+  type SecondStepReason,
+} from "@/lib/two-factor/errors";
 import { Eye, EyeOff, ScanFace } from "lucide-react";
 import { signIn, useSession } from "next-auth/react";
+import { homePageFor } from "@/lib/profile/rules";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -22,8 +32,9 @@ import { AuthPanelFooter } from "../components/AuthPanelFooter";
 import { AuthThemeToggle } from "../components/AuthThemeToggle";
 import { FacialLogin } from "../components/FacialLogin";
 import { ProfileList } from "../components/ProfileList";
+import { TwoFactorStep } from "../components/TwoFactorStep";
 
-type LoginView = "credentials" | "facial";
+type LoginView = "credentials" | "facial" | "code" | "setup";
 
 export default function LoginPage() {
   const { showToast } = useToast();
@@ -40,6 +51,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [pending, setPending] = useState<PendingLogin | null>(null);
+  const [stepError, setStepError] = useState<string | null>(null);
 
   const passwordRef = useRef<HTMLInputElement>(null);
 
@@ -49,10 +62,11 @@ export default function LoginPage() {
       : null;
 
   useEffect(() => {
-    if (status === "authenticated") {
-      router.push(session?.user?.role === "pdv" ? "/admin/pdv" : "/admin");
+    // No cadastro obrigatório a sessão nasce antes de a pessoa guardar os códigos de recuperação
+    if (status === "authenticated" && view !== "setup") {
+      router.push(homePageFor(session?.user?.role, session?.user?.homePage));
     }
-  }, [status, session, router]);
+  }, [status, session, router, view]);
 
   // Perfis vêm do armazenamento local deste dispositivo, não do servidor.
   useEffect(() => {
@@ -104,6 +118,40 @@ export default function LoginPage() {
     [activeEmail]
   );
 
+  /** Sessão criada: guarda o perfil neste dispositivo e sai da tela de login. */
+  const finishLogin = async (method: LoginMethod, targetEmail: string) => {
+    const sessionResponse = await fetch("/api/auth/session");
+    const sessionData = await sessionResponse.json();
+    const user = sessionData?.user;
+
+    rememberLogin({
+      email: user?.email ?? targetEmail,
+      name: user?.name ?? null,
+      role: user?.role ?? null,
+      image: user?.image ?? null,
+      method,
+    });
+
+    // Quem tentou abrir uma tela específica volta para ela; sem isso, vale a página inicial do perfil
+    const askedFor = callbackUrl && !["/admin", "/auth/login"].includes(callbackUrl) ? callbackUrl : null;
+    const redirectUrl = user?.role !== "pdv" && askedFor ? askedFor : homePageFor(user?.role, user?.homePage);
+
+    window.location.href = redirectUrl;
+  };
+
+  /** A senha ou o rosto conferiu, mas falta o segundo passo. */
+  const goToSecondStep = useCallback((credentials: PendingLogin, reason: SecondStepReason) => {
+    setPending(credentials);
+    setStepError(null);
+    setView(reason === TWO_FACTOR_LOGIN.setup ? "setup" : "code");
+  }, []);
+
+  const backToCredentials = () => {
+    setPending(null);
+    setPassword("");
+    setView("credentials");
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
@@ -122,6 +170,12 @@ export default function LoginPage() {
         redirect: false,
       });
 
+      if (isSecondStep(result?.error)) {
+        goToSecondStep({ email: targetEmail, password, method: "password" }, result.error);
+        setLoading(false);
+        return;
+      }
+
       if (result?.error) {
         showToast(
           "Credenciais inválidas. Verifique seu e-mail e senha.",
@@ -134,26 +188,7 @@ export default function LoginPage() {
         return;
       }
 
-      const sessionResponse = await fetch("/api/auth/session");
-      const sessionData = await sessionResponse.json();
-      const user = sessionData?.user;
-
-      rememberLogin({
-        email: user?.email ?? targetEmail,
-        name: user?.name ?? null,
-        role: user?.role ?? null,
-        image: user?.image ?? null,
-        method: "password",
-      });
-
-      let redirectUrl = callbackUrl;
-      if (user?.role === "pdv") {
-        redirectUrl = "/admin/pdv";
-      } else if (!redirectUrl || redirectUrl === "/auth/login") {
-        redirectUrl = "/admin";
-      }
-
-      window.location.href = redirectUrl;
+      await finishLogin("password", targetEmail);
     } catch {
       showToast(
         "Ocorreu um erro ao fazer login. Tente novamente.",
@@ -164,15 +199,53 @@ export default function LoginPage() {
     }
   };
 
-  if (status === "authenticated") {
+  const handleCode = async (code: string, remember: boolean) => {
+    if (!pending) return;
+
+    setLoading(true);
+    setStepError(null);
+
+    try {
+      const result = await signIn("credentials", {
+        email: pending.email,
+        password: pending.password,
+        code,
+        remember: String(remember),
+        redirect: false,
+      });
+
+      if (!result?.error) {
+        await finishLogin(pending.method, pending.email);
+        return;
+      }
+
+      if (result.error === TWO_FACTOR_LOGIN.invalid) {
+        setStepError(TWO_FACTOR_MESSAGES.invalid);
+      } else if (result.error === TWO_FACTOR_LOGIN.locked) {
+        setStepError(TWO_FACTOR_MESSAGES.locked);
+      } else {
+        // O reconhecimento do rosto vale por 5 minutos; passado isso, é preciso entrar de novo
+        showToast("Sua entrada expirou. Entre de novo.", "error", "Acesso negado");
+        backToCredentials();
+      }
+    } catch {
+      setStepError("Ocorreu um erro ao fazer login. Tente novamente.");
+    }
+
+    setLoading(false);
+  };
+
+  if (status === "authenticated" && view !== "setup") {
     return null;
   }
 
-  const hasProfiles = profiles.length > 0;
+  const isSetup = view === "setup" && !!pending;
+  // No segundo passo a pessoa já se identificou: a lista de perfis só atrapalharia
+  const hasProfiles = profiles.length > 0 && !(view === "code" || view === "setup");
   const isFacial = view === "facial";
 
   return (
-    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden px-6 py-10">
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden px-6 pb-10 pt-20 sm:pt-10">
       <BrandBackdrop />
 
       <div className="absolute right-6 top-6 z-20">
@@ -183,7 +256,7 @@ export default function LoginPage() {
       <div
         className={`relative z-10 flex w-full flex-col overflow-hidden rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] shadow-[var(--auth-panel-shadow)] transition-[height] duration-300 md:flex-row ${
           hasProfiles ? "max-w-[900px]" : "max-w-[460px]"
-        } ${isFacial ? "md:h-[620px]" : "md:h-[560px]"}`}
+        } ${isFacial ? "md:h-[620px]" : isSetup || view === "code" ? "" : "md:h-[560px]"}`}
       >
         {hasProfiles ? (
           <aside className="flex shrink-0 flex-col border-b border-[color:var(--border)] bg-[color:var(--auth-aside-bg)] md:w-[340px] md:border-b-0 md:border-r">
@@ -221,9 +294,39 @@ export default function LoginPage() {
 
         <div className="flex min-w-0 flex-grow flex-col">
           <div className="flex flex-grow flex-col justify-center px-8 py-8 sm:px-11">
-            {isFacial ? (
+            {isSetup ? (
+              <>
+                <h1 className="text-xl font-semibold tracking-tight text-[color:var(--foreground)]">
+                  Ative a verificação em duas etapas
+                </h1>
+                <p className="mb-5 mt-1 text-[13px] text-[color:var(--muted-foreground)]">
+                  Ela é obrigatória para administradores. Leva um minuto.
+                </p>
+                <TwoFactorSetup
+                  credentials={pending}
+                  onEnabled={async (code) => {
+                    await signIn("credentials", { ...pending, code, redirect: false });
+                  }}
+                  onDone={async () => {
+                    const session = await fetch("/api/auth/session").then((response) => response.json());
+                    if (session?.user) await finishLogin(pending.method, pending.email);
+                    else goToSecondStep(pending, TWO_FACTOR_LOGIN.required);
+                  }}
+                  onCancel={() => window.location.reload()}
+                />
+              </>
+            ) : view === "code" ? (
+              <TwoFactorStep
+                account={pending?.email ?? ""}
+                loading={loading}
+                error={stepError}
+                onSubmit={handleCode}
+                onCancel={backToCredentials}
+              />
+            ) : isFacial ? (
               <FacialLogin
                 profile={activeProfile}
+                onSecondStep={goToSecondStep}
                 onCancel={() => setView("credentials")}
               />
             ) : (

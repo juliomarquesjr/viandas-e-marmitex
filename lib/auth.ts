@@ -1,8 +1,18 @@
+import prisma from "@/lib/prisma";
 import NextAuth, { DefaultSession } from "next-auth"
 import CredentialsProvider from "next-auth/providers/credentials"
-import prisma from "@/lib/prisma"
-import bcrypt from "bcryptjs"
 import { AuthOptions } from "next-auth"
+import { registerLogin } from "@/lib/profile/login"
+import { sessionProfile } from "@/lib/profile/service"
+import { verifyStaffCredentials } from "@/lib/staff-login"
+import { TWO_FACTOR_LOGIN } from "@/lib/two-factor/errors"
+import {
+  isRequiredNow,
+  isTrustedDevice,
+  loadTwoFactor,
+  trustThisDevice,
+  verifySecondFactor,
+} from "@/lib/two-factor/service"
 
 // Extender o tipo padrão do NextAuth para incluir role e id
 declare module "next-auth" {
@@ -10,6 +20,8 @@ declare module "next-auth" {
     user: {
       id: string;
       role: string;
+      displayName?: string | null;
+      homePage?: string | null;
     } & DefaultSession["user"]
   }
 
@@ -17,6 +29,8 @@ declare module "next-auth" {
     role: string;
     id: string;
     image?: string | null;
+    displayName?: string | null;
+    homePage?: string | null;
   }
 }
 
@@ -25,7 +39,35 @@ declare module "next-auth/jwt" {
     id: string;
     role: string;
     image?: string | null;
+    displayName?: string | null;
+    homePage?: string | null;
   }
+}
+
+/**
+ * Segundo passo do login. Só volta normalmente quando o login pode seguir; senão lança o motivo, que chega
+ * à tela em `result.error` do signIn.
+ */
+async function requireSecondFactor(
+  user: { id: string; role: string },
+  credentials: { code?: string; remember?: string } | undefined,
+  userAgent: string | null
+) {
+  const { available, record } = await loadTwoFactor(user.id);
+  if (!available) return;
+
+  if (!record?.enabledAt) {
+    // Exigida e ainda não cadastrada: a própria tela de login leva ao cadastro, ninguém fica de fora
+    if (await isRequiredNow(user.role)) throw new Error(TWO_FACTOR_LOGIN.setup);
+    return;
+  }
+
+  if (await isTrustedDevice(user.id, user.role)) return;
+  if (!credentials?.code) throw new Error(TWO_FACTOR_LOGIN.required);
+
+  const result = await verifySecondFactor(user.id, credentials.code);
+  if (result !== "ok") throw new Error(TWO_FACTOR_LOGIN[result]);
+  if (credentials.remember === "true") await trustThisDevice(user.id, user.role, userAgent);
 }
 
 export const authOptions: AuthOptions = {
@@ -34,85 +76,17 @@ export const authOptions: AuthOptions = {
       name: "Credentials",
       credentials: {
         email: { label: "Email", type: "email" },
-        password: { label: "Password", type: "password" }
+        password: { label: "Password", type: "password" },
+        code: { label: "Código de verificação", type: "text" },
+        remember: { label: "Lembrar este dispositivo", type: "text" }
       },
-      async authorize(credentials) {
-        if (!credentials?.email) {
-          return null;
-        }
+      async authorize(credentials, req) {
+        // Senha e rosto passam pelo mesmo caminho: o segundo passo vale para os dois
+        const user = await verifyStaffCredentials(credentials?.email, credentials?.password);
+        if (!user) return null;
 
-        // Login facial: verificar se a senha é um token JWT válido
-        // O token JWT é enviado como "senha" para compatibilidade com NextAuth
-        if (credentials.password && credentials.password.startsWith('eyJ')) {
-          try {
-            const { verifyFacialAuthToken } = await import('@/lib/facial-auth-token');
-            const payload = verifyFacialAuthToken(credentials.password);
-            
-            if (!payload) {
-              return null; // Token inválido ou expirado
-            }
-
-            // Verificar se o email do token corresponde ao email fornecido
-            if (payload.email !== credentials.email) {
-              console.warn('[AUTH] Email do token não corresponde ao email fornecido');
-              return null;
-            }
-
-            // Buscar usuário para garantir que ainda está ativo
-            const user = await prisma.user.findUnique({
-              where: {
-                email: payload.email,
-                active: true
-              }
-            });
-
-            if (!user) {
-              return null;
-            }
-
-            // Verificar se o ID do token corresponde ao ID do usuário
-            if (user.id !== payload.userId) {
-              console.warn('[AUTH] ID do token não corresponde ao ID do usuário');
-              return null;
-            }
-
-            return {
-              id: user.id,
-              name: user.name,
-              email: user.email,
-              role: user.role,
-              image: user.imageUrl ?? null,
-            };
-          } catch (error) {
-            console.error('[AUTH] Erro ao verificar token facial:', error);
-            return null;
-          }
-        }
-
-        // Login tradicional com senha
-        if (!credentials.password) {
-          return null;
-        }
-
-        const user = await prisma.user.findUnique({
-          where: {
-            email: credentials.email,
-            active: true
-          }
-        });
-
-        if (!user || !user.password) {
-          return null;
-        }
-
-        const isPasswordValid = await bcrypt.compare(
-          credentials.password,
-          user.password
-        );
-
-        if (!isPasswordValid) {
-          return null;
-        }
+        await requireSecondFactor(user, credentials, req?.headers?.["user-agent"] ?? null);
+        await registerLogin(user, req?.headers?.["user-agent"] ?? null);
 
         return {
           id: user.id,
@@ -120,6 +94,7 @@ export const authOptions: AuthOptions = {
           email: user.email,
           role: user.role,
           image: user.imageUrl ?? null,
+          ...(await sessionProfile(user.id)),
         };
       }
     })
@@ -131,6 +106,8 @@ export const authOptions: AuthOptions = {
         token.role = user.role;
         token.image = user.image ?? null;
         token.picture = user.image ?? null;
+        token.displayName = user.displayName;
+        token.homePage = user.homePage;
       }
 
       // O conteúdo de `update()` vem do navegador e qualquer um pode forjá-lo (inclusive o cargo).
@@ -147,6 +124,7 @@ export const authOptions: AuthOptions = {
           token.image = current.imageUrl;
           // NextAuth usa `picture` em alguns fluxos internos; manter alinhado evita sessão sem foto no cliente.
           token.picture = current.imageUrl;
+          Object.assign(token, await sessionProfile(token.id));
         }
       }
 
@@ -156,6 +134,8 @@ export const authOptions: AuthOptions = {
       if (token && session.user) {
         session.user.id = token.id as string;
         session.user.role = token.role as string;
+        session.user.displayName = token.displayName ?? null;
+        session.user.homePage = token.homePage ?? null;
         const img =
           (token.image as string | null | undefined) ??
           (token.picture as string | null | undefined);

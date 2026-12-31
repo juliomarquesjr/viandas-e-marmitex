@@ -8,6 +8,8 @@ export const STAFF_ROLES = ['admin', 'pdv'] as const;
 export interface StaffSession {
   userId: string;
   name: string;
+  /** Como a pessoa quer ser chamada; sem isso, o nome completo. */
+  displayName: string;
   role: string;
 }
 
@@ -27,7 +29,7 @@ export async function requireStaff(): Promise<{ staff: StaffSession } | { error:
   if (!(STAFF_ROLES as readonly string[]).includes(role)) {
     return { error: NextResponse.json({ error: 'Sem permissão' }, { status: 403 }) };
   }
-  return { staff: { userId: session.user.id, name: session.user.name ?? '', role } };
+  return { staff: { userId: session.user.id, name: session.user.name ?? '', displayName: session.user.displayName || session.user.name || '', role } };
 }
 
 /** Só o administrador (o perfil PDV não passa). */

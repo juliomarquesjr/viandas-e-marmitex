@@ -4,7 +4,7 @@
 - **Cloud (principal)**: o ambiente do projeto no Claude Code. O script de configuração dele instala as dependências, cria o banco com dados de exemplo e gera o `.env`. A cada sessão, ligue o banco com `service postgresql start`.
 - **Local**: o seu computador, com o Postgres do Docker Compose. Os passos estão abaixo.
 
-Os dois usam bancos próprios, separados da produção.
+Os dois usam bancos próprios, separados da produção. Veja [qual banco é qual](./bancos-de-dados.md).
 
 ### Pré-requisitos do ambiente local
 - Node 22 (a mesma versão da imagem Docker)

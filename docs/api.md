@@ -9,6 +9,8 @@ Base URL: `/api`
 ### Auth
 - POST `/auth/login` { email, password } → { token, user:{ id, name, role } }
 - POST `/auth/logout`
+- `/two-factor/**`: verificação em duas etapas. Ver [dois-fatores.md](./dois-fatores.md).
+- `/profile`: perfil e preferências do próprio funcionário. Ver [perfil.md](./perfil.md).
 
 ### Produtos
 - GET `/products` query: q, page, size, active

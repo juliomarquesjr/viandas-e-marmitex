@@ -1,4 +1,7 @@
 import { requireAdmin, requireStaff } from '@/lib/staff-session';
+import { enabledUserIds, forgetDevices } from '@/lib/two-factor/service';
+import { parseChanges } from '@/lib/profile/rules';
+import { contactsOf, isMissingTable, saveProfile } from '@/lib/profile/service';
 import { paginationMeta, parsePagination } from '@/lib/pagination';
 import prisma from '@/lib/prisma';
 import bcrypt from "bcryptjs";
@@ -11,6 +14,22 @@ const USER_SELECT = {
   id: true, name: true, email: true, role: true, active: true,
   imageUrl: true, facialImageUrl: true, createdAt: true, updatedAt: true,
 } as const;
+
+/** Celular e função que o administrador edita na tela Usuários. Campo ausente no corpo não muda nada. */
+function contactChanges(body: Record<string, unknown>) {
+  return parseChanges({ phone: body.phone, jobTitle: body.jobTitle }, 'admin');
+}
+
+async function saveContact(userId: string, data: NonNullable<ReturnType<typeof contactChanges>['data']>) {
+  if (data.phone === undefined && data.jobTitle === undefined) return {};
+  try {
+    const { phone, jobTitle } = await saveProfile(userId, data);
+    return { phone, jobTitle };
+  } catch (error) {
+    if (isMissingTable(error)) return {};
+    throw error;
+  }
+}
 
 export async function GET(request: Request) {
   const auth = await requireStaff();
@@ -56,9 +75,16 @@ export async function GET(request: Request) {
       prisma.user.count({ where })
     ]);
     
+    // Quem usa a verificação em duas etapas só interessa (e só aparece) para o administrador
+    const isAdmin = auth.staff.role === 'admin';
+    const ids = users.map((user) => user.id);
+    const [withTwoFactor, contacts] = isAdmin ? await Promise.all([enabledUserIds(ids), contactsOf(ids)]) : [null, null];
+
     return NextResponse.json({
       data: users.map(user => ({
         ...user,
+        ...(withTwoFactor ? { twoFactorEnabled: withTwoFactor.has(user.id) } : {}),
+        ...contacts?.get(user.id),
         status: user.active ? 'active' : 'inactive',
         createdAt: user.createdAt.toISOString(),
         updatedAt: user.updatedAt.toISOString()
@@ -101,6 +127,9 @@ export async function POST(request: Request) {
       );
     }
     
+    const contact = contactChanges(body);
+    if (!contact.data) return NextResponse.json({ error: contact.error }, { status: 400 });
+
     // Verificar se o email já existe
     const existingUser = await prisma.user.findFirst({
       where: { email: body.email }
@@ -134,6 +163,7 @@ export async function POST(request: Request) {
     
     return NextResponse.json({
       ...user,
+      ...(await saveContact(user.id, contact.data)),
       status: user.active ? 'active' : 'inactive',
       createdAt: user.createdAt.toISOString(),
       updatedAt: user.updatedAt.toISOString()
@@ -168,7 +198,11 @@ export async function PUT(request: Request) {
       }
       delete data.role;
       delete data.status;
+      delete data.phone;
+      delete data.jobTitle;
     }
+    const contact = contactChanges(data);
+    if (!contact.data) return NextResponse.json({ error: contact.error }, { status: 400 });
     
     // Buscar usuário existente
     const existingUser = await prisma.user.findUnique({
@@ -256,9 +290,13 @@ export async function PUT(request: Request) {
       data: updateData,
       select: USER_SELECT,
     });
+
+    // Senha nova: todo dispositivo lembrado volta a pedir a verificação em duas etapas
+    if (password) await forgetDevices(id);
     
     return NextResponse.json({
       ...user,
+      ...(await saveContact(id, contact.data)),
       status: user.active ? 'active' : 'inactive',
       createdAt: user.createdAt.toISOString(),
       updatedAt: user.updatedAt.toISOString()

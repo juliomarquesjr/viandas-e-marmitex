@@ -18,7 +18,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cus
   try {
     const customer = await prisma.customer.findUnique({ where: { id: customerId }, select: { id: true, name: true, phone: true, phoneIsWhatsapp: true } });
     if (!customer) return NextResponse.json({ error: 'Cliente não encontrado' }, { status: 404 });
-    const message = await sendChatMessage(customer, text, auth.staff.name || 'Administrador');
+    const message = await sendChatMessage(customer, text, auth.staff.displayName || 'Administrador');
     return NextResponse.json({ message });
   } catch (error) {
     const known = error instanceof Error && error.message === 'Este cliente não tem WhatsApp marcado.';
