@@ -15,6 +15,7 @@ Este diretório centraliza a documentação funcional e técnica do sistema de p
 - Setup de Desenvolvimento: `docs/setup-dev.md`
 - **Bancos de dados (qual é produção, qual é teste)**: `docs/bancos-de-dados.md`
 - Verificação em duas etapas (2FA): `docs/dois-fatores.md`
+- Meu perfil (funcionários): `docs/perfil.md`
 - Indexação em buscadores (bloqueada): `docs/indexacao.md`
 - Fuso horário e "o dia" do negócio: `docs/fuso-horario.md`
 - Pedido online (o cliente pede pela área dele): `docs/pedido-online.md`

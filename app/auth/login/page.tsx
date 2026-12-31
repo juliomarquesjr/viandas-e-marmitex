@@ -24,6 +24,7 @@ import {
 } from "@/lib/two-factor/errors";
 import { Eye, EyeOff, ScanFace } from "lucide-react";
 import { signIn, useSession } from "next-auth/react";
+import { homePageFor } from "@/lib/profile/rules";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -63,7 +64,7 @@ export default function LoginPage() {
   useEffect(() => {
     // No cadastro obrigatório a sessão nasce antes de a pessoa guardar os códigos de recuperação
     if (status === "authenticated" && view !== "setup") {
-      router.push(session?.user?.role === "pdv" ? "/admin/pdv" : "/admin");
+      router.push(homePageFor(session?.user?.role, session?.user?.homePage));
     }
   }, [status, session, router, view]);
 
@@ -131,12 +132,9 @@ export default function LoginPage() {
       method,
     });
 
-    let redirectUrl = callbackUrl;
-    if (user?.role === "pdv") {
-      redirectUrl = "/admin/pdv";
-    } else if (!redirectUrl || redirectUrl === "/auth/login") {
-      redirectUrl = "/admin";
-    }
+    // Quem tentou abrir uma tela específica volta para ela; sem isso, vale a página inicial do perfil
+    const askedFor = callbackUrl && !["/admin", "/auth/login"].includes(callbackUrl) ? callbackUrl : null;
+    const redirectUrl = user?.role !== "pdv" && askedFor ? askedFor : homePageFor(user?.role, user?.homePage);
 
     window.location.href = redirectUrl;
   };

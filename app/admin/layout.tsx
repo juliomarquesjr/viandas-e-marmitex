@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 import { SidebarProvider, ModernSidebar, MobileSidebar, HeaderActions } from "./components/layout";
 import { AdminChromeProvider, useAdminChrome } from "./components/layout/AdminChromeProvider";
+import { AccountProfileProvider } from "./components/account/AccountProfileProvider";
 import { AdminThemeProvider } from "./components/layout/AdminThemeProvider";
 import { TwoFactorNotice } from "./components/layout/TwoFactorNotice";
 import { Button } from "@/app/components/ui/button";
@@ -32,11 +33,13 @@ interface ExtendedSession {
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
     <SidebarProvider>
-      <AdminThemeProvider>
-        <AdminChromeProvider>
-          <AdminShell>{children}</AdminShell>
-        </AdminChromeProvider>
-      </AdminThemeProvider>
+      <AccountProfileProvider>
+        <AdminThemeProvider>
+          <AdminChromeProvider>
+            <AdminShell>{children}</AdminShell>
+          </AdminChromeProvider>
+        </AdminThemeProvider>
+      </AccountProfileProvider>
     </SidebarProvider>
   );
 }
