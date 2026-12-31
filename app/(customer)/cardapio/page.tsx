@@ -7,7 +7,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { MenuView } from "../components/cardapio/MenuView";
 import "../components/cardapio/cardapio.css";
-import { EmptyState, ErrorState, LoadingRows } from "../components/kit";
+import { DayCalendar } from "../components/DayCalendar";
+import { EmptyState, ErrorState, LoadingRows, Sheet, SheetHeader } from "../components/kit";
 import {
   addDays,
   dayNumber,
@@ -48,7 +49,8 @@ function CardapioScreen() {
   const router = useRouter();
   const pathname = usePathname() ?? "/cardapio";
   const searchParams = useSearchParams();
-  const dateInput = React.useRef<HTMLInputElement>(null);
+  const [picking, setPicking] = React.useState(false);
+  const closePicker = React.useCallback(() => setPicking(false), []);
 
   const list = useCustomerData<MenusResponse>(`${MENUS_URL}?limit=${FIRST_PAGE}`);
   const today = list.data?.today ?? null;
@@ -143,31 +145,26 @@ function CardapioScreen() {
   const menu = detail.data?.menu ?? null;
   const latestPast = previous[0] ?? null;
 
-  const openPicker = () => {
-    const input = dateInput.current;
-    if (!input) return;
-    if (typeof input.showPicker === "function") input.showPicker();
-    else input.click();
-  };
-
   return (
     <div className="c-page c-mn-page">
       <div className="c-mn-top">
         <h1 className="c-page-title">Cardápio</h1>
-        <button type="button" className="c-link" onClick={openPicker}>
+        <button type="button" className="c-link" aria-haspopup="dialog" onClick={() => setPicking(true)}>
           <Calendar size={18} aria-hidden="true" />
           Escolher data
         </button>
-        <input
-          ref={dateInput}
-          type="date"
-          className="c-mn-date-input"
-          tabIndex={-1}
-          aria-label="Escolher a data do cardápio"
-          max={lastVisible}
-          value={day}
-          onChange={(e) => e.target.value && select(e.target.value)}
-        />
+        <Sheet open={picking} onClose={closePicker} label="Escolher a data do cardápio">
+          <SheetHeader title="Escolher data" onClose={closePicker} />
+          <DayCalendar
+            value={day}
+            today={today}
+            max={lastVisible}
+            onSelect={(target) => {
+              closePicker();
+              select(target);
+            }}
+          />
+        </Sheet>
       </div>
 
       <div ref={stripRef} className="c-mn-strip" role="group" aria-label="Dias com cardápio">

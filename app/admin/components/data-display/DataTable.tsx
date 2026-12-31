@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectBox } from "@/app/components/ui/select";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import {
@@ -421,16 +422,13 @@ export function DataTable<T extends Record<string, any>>({
           <div className="flex items-center gap-2">
             {/* Tamanho da página */}
             {pagination.onPageSizeChange && (
-              <select
-                value={pagination.pageSize}
-                onChange={(e) => pagination.onPageSizeChange?.(Number(e.target.value))}
-                className="h-8 rounded-md border border-[color:var(--border)] bg-[color:var(--card)] px-2 text-sm text-[color:var(--foreground)] focus:outline-none focus:ring-2 focus:ring-primary/20"
-              >
-                <option value={10}>10</option>
-                <option value={25}>25</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
+              <SelectBox
+                value={String(pagination.pageSize)}
+                onValueChange={(v) => pagination.onPageSizeChange?.(Number(v))}
+                options={["10", "25", "50", "100"].map((n) => ({ value: n, label: n }))}
+                aria-label="Registros por página"
+                className="h-8 w-[76px] rounded-md px-2 py-1"
+              />
             )}
 
             {/* Navegação */}

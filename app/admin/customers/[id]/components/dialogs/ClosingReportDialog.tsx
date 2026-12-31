@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/app/components/ui/date-field";
 import { useEffect, useState } from "react";
 import { ExternalLink, Loader2, Printer, Search } from "lucide-react";
 import { Button } from "../../../../../components/ui/button";
@@ -11,7 +12,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../../../../components/ui/dialog";
-import { Input } from "../../../../../components/ui/input";
 import { Switch } from "../../../../../components/ui/switch";
 import { PDFGeneratorComponent } from "../../../../../components/PDFGenerator";
 import { Customer } from "../../types";
@@ -107,13 +107,11 @@ export function ClosingReportDialog({
               <label htmlFor="startDate" className="text-xs font-medium text-slate-500 uppercase tracking-wide">
                 Data Inicial <span className="text-red-400">*</span>
               </label>
-              <Input
+              <DateField
                 id="startDate"
-                type="date"
                 value={config.startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                onValueChange={setStartDate}
                 max={config.endDate || undefined}
-                className="w-full"
               />
               <Button
                 variant="outline"
@@ -134,13 +132,11 @@ export function ClosingReportDialog({
               <label htmlFor="endDate" className="text-xs font-medium text-slate-500 uppercase tracking-wide">
                 Data Final <span className="text-red-400">*</span>
               </label>
-              <Input
+              <DateField
                 id="endDate"
-                type="date"
                 value={config.endDate}
-                onChange={(e) => setEndDate(e.target.value)}
+                onValueChange={setEndDate}
                 min={config.startDate || undefined}
-                className="w-full"
               />
             </div>
           </div>

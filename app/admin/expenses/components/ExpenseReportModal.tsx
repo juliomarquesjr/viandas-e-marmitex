@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/app/components/ui/date-field";
 import { useToast } from "@/app/components/Toast";
 import { Button } from "@/app/components/ui/button";
 import {
@@ -10,10 +11,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/app/components/ui/dialog";
-import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { ExpensePaymentMethod, SupplierType } from "@/lib/types";
-import { Calendar, CalendarCheck, Check, ExternalLink, FileText, Truck, Wallet } from "lucide-react";
+import { CalendarCheck, Check, ExternalLink, FileText, Truck, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
 
 interface ExpenseReportModalProps {
@@ -396,17 +396,15 @@ export function ExpenseReportModal({
                 Data inicial <span className="text-red-400">*</span>
               </Label>
               <div className="relative">
-                <Input
-                  type="date"
+                <DateField
                   value={startDate}
-                  onChange={(e) => {
-                    setStartDate(e.target.value);
+                  onValueChange={(day) => {
+                    setStartDate(day);
                     setActiveDatePreset(null);
                     if (errors.startDate) setErrors((er) => ({ ...er, startDate: undefined }));
                   }}
-                  className={`pl-9 ${errors.startDate ? "border-red-400 focus:ring-red-400/20" : ""}`}
+                  className={errors.startDate ? "border-red-400 focus:ring-red-400/20" : ""}
                 />
-                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
               </div>
               {errors.startDate && <p className="text-xs text-red-500">{errors.startDate}</p>}
             </div>
@@ -416,17 +414,15 @@ export function ExpenseReportModal({
                 Data final <span className="text-red-400">*</span>
               </Label>
               <div className="relative">
-                <Input
-                  type="date"
+                <DateField
                   value={endDate}
-                  onChange={(e) => {
-                    setEndDate(e.target.value);
+                  onValueChange={(day) => {
+                    setEndDate(day);
                     setActiveDatePreset(null);
                     if (errors.endDate) setErrors((er) => ({ ...er, endDate: undefined }));
                   }}
-                  className={`pl-9 pr-10 ${errors.endDate ? "border-red-400 focus:ring-red-400/20" : ""}`}
+                  className={`pr-10 ${errors.endDate ? "border-red-400 focus:ring-red-400/20" : ""}`}
                 />
-                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
                 <button
                   type="button"
                   title="Usar data de hoje"

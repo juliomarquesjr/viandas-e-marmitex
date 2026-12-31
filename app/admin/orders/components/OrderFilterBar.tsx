@@ -1,12 +1,13 @@
 "use client";
 
+import { DateField } from "@/app/components/ui/date-field";
 import * as React from "react";
 import { Badge } from "@/app/components/ui/badge";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { cn } from "@/lib/utils";
-import { Calendar, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
+import { RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 
 interface OrderFilterBarProps {
   searchValue: string;
@@ -118,13 +119,10 @@ export function OrderFilterBar({
             Data inicial
           </Label>
           <div className="relative">
-            <Input
-              type="date"
+            <DateField
               value={dateRange.start}
-              onChange={(e) => onDateRangeChange({ start: e.target.value, end: dateRange.end })}
-              className="border-[color:var(--border)] bg-[color:var(--card)] pl-9 text-[color:var(--foreground)] hover:border-[color:var(--border-dark)] [color-scheme:light] data-[admin-theme=dark]:[color-scheme:dark]"
+              onValueChange={(day) => onDateRangeChange({ start: day, end: dateRange.end })}
             />
-            <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[color:var(--muted-foreground)]" />
           </div>
         </div>
 
@@ -133,13 +131,10 @@ export function OrderFilterBar({
             Data final
           </Label>
           <div className="relative">
-            <Input
-              type="date"
+            <DateField
               value={dateRange.end}
-              onChange={(e) => onDateRangeChange({ start: dateRange.start, end: e.target.value })}
-              className="border-[color:var(--border)] bg-[color:var(--card)] pl-9 text-[color:var(--foreground)] hover:border-[color:var(--border-dark)] [color-scheme:light] data-[admin-theme=dark]:[color-scheme:dark]"
+              onValueChange={(day) => onDateRangeChange({ start: dateRange.start, end: day })}
             />
-            <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[color:var(--muted-foreground)]" />
           </div>
         </div>
 

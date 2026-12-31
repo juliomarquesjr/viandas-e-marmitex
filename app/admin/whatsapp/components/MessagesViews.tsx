@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectBox } from "@/app/components/ui/select";
 import { SendPasswordDialog } from "@/app/admin/customers/components/SendPasswordDialog";
 import { useToast } from "@/app/components/Toast";
 import { Button } from "@/app/components/ui/button";
@@ -82,7 +83,6 @@ async function call<T>(url: string, init?: RequestInit): Promise<{ ok: true; dat
   }
 }
 
-const SELECT = "h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
 
 /* ------------------------------------------------------------------ Modelos */
 
@@ -478,25 +478,49 @@ function HistoryPanel({ types }: { types: MessageType[] }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <select className={SELECT} value={filters.days} onChange={(e) => setFilters((f) => ({ ...f, days: e.target.value }))} aria-label="Período">
-          <option value="7">Últimos 7 dias</option>
-          <option value="30">Últimos 30 dias</option>
-          <option value="90">Últimos 90 dias</option>
-        </select>
-        <select className={SELECT} value={filters.type} onChange={(e) => setFilters((f) => ({ ...f, type: e.target.value }))} aria-label="Tipo de mensagem">
-          <option value="">Todos os tipos</option>
-          {types.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
-        </select>
-        <select className={SELECT} value={filters.channel} onChange={(e) => setFilters((f) => ({ ...f, channel: e.target.value }))} aria-label="Canal">
-          <option value="">Todos os canais</option>
-          <option value="whatsapp">WhatsApp</option>
-          <option value="email">E-mail</option>
-        </select>
-        <select className={SELECT} value={filters.status} onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))} aria-label="Situação">
-          <option value="">Enviadas e com erro</option>
-          <option value="sent">Só enviadas</option>
-          <option value="failed">Só com erro</option>
-        </select>
+        <SelectBox
+          value={filters.days}
+          onValueChange={(days) => setFilters((f) => ({ ...f, days }))}
+          options={[
+            { value: "7", label: "Últimos 7 dias" },
+            { value: "30", label: "Últimos 30 dias" },
+            { value: "90", label: "Últimos 90 dias" },
+          ]}
+          aria-label="Período"
+          className="w-[170px]"
+        />
+        <SelectBox
+          value={filters.type}
+          onValueChange={(type) => setFilters((f) => ({ ...f, type }))}
+          options={[
+            { value: "", label: "Todos os tipos" },
+            ...types.map((t) => ({ value: t.key, label: t.name })),
+          ]}
+          aria-label="Tipo de mensagem"
+          className="w-[220px]"
+        />
+        <SelectBox
+          value={filters.channel}
+          onValueChange={(channel) => setFilters((f) => ({ ...f, channel }))}
+          options={[
+            { value: "", label: "Todos os canais" },
+            { value: "whatsapp", label: "WhatsApp" },
+            { value: "email", label: "E-mail" },
+          ]}
+          aria-label="Canal"
+          className="w-[170px]"
+        />
+        <SelectBox
+          value={filters.status}
+          onValueChange={(status) => setFilters((f) => ({ ...f, status }))}
+          options={[
+            { value: "", label: "Enviadas e com erro" },
+            { value: "sent", label: "Só enviadas" },
+            { value: "failed", label: "Só com erro" },
+          ]}
+          aria-label="Situação"
+          className="w-[190px]"
+        />
         <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar cliente" aria-label="Buscar cliente" className="h-10 max-w-[220px]" />
       </div>
 

@@ -1,8 +1,8 @@
 "use client";
 
+import { DateField } from "@/app/components/ui/date-field";
 import { errorMessage, twoFactorRequest } from "@/app/components/two-factor/api";
 import { useToast } from "@/app/components/Toast";
-import { Input } from "@/app/components/ui/input";
 import { Switch } from "@/app/components/ui/switch";
 import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -76,14 +76,13 @@ export function SecurityTab() {
           <label htmlFor="require-2fa-from" className="mb-1.5 block text-sm font-medium text-[color:var(--foreground)]">
             Exigir a partir de
           </label>
-          <Input
-            key={day}
+          <DateField
             id="require-2fa-from"
-            type="date"
-            defaultValue={day}
+            value={day}
+            required
             disabled={saving}
-            onBlur={(event) => {
-              if (event.target.value && event.target.value !== day) void save(event.target.value);
+            onValueChange={(next) => {
+              if (next && next !== day) void save(next);
             }}
           />
         </div>

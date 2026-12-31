@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/app/components/ui/date-field";
 import { useToast } from "@/app/components/Toast";
 import { Button } from "@/app/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/app/components/ui/dialog";
@@ -218,7 +219,7 @@ export default function MenuEditorPage() {
                     <Label htmlFor="menu-date" className="mb-1.5 block text-sm font-semibold">
                       Dia do cardápio
                     </Label>
-                    <Input id="menu-date" type="date" value={day} onChange={(e) => e.target.value && go(`/admin/menus/${e.target.value}`)} className="min-h-[44px]" />
+                    <DateField id="menu-date" required value={day} onValueChange={(day) => day && go(`/admin/menus/${day}`)} className="min-h-[44px]" />
                   </div>
                   <div className="min-w-[14rem] flex-1">
                     <Label htmlFor="menu-title" className="mb-1.5 block text-sm font-semibold">

@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectBox } from "@/app/components/ui/select";
 import { fetchAllPages } from "@/lib/paginated-fetch";
 
 import { Button } from "@/app/components/ui/button";
@@ -235,19 +236,15 @@ export default function PreOrderFormPage({ params }: { params: Promise<{ id?: st
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
             <Label htmlFor="customer">Cliente</Label>
-            <select
+            <SelectBox
               id="customer"
               value={preOrder.customerId || ""}
-              onChange={(e) => handleCustomerChange(e.target.value || null)}
-              className="w-full p-2 border rounded-md"
-            >
-              <option value="">Selecione um cliente (opcional)</option>
-              {customers.map((customer) => (
-                <option key={customer.id} value={customer.id}>
-                  {customer.name} - {customer.phone}
-                </option>
-              ))}
-            </select>
+              onValueChange={(v) => handleCustomerChange(v || null)}
+              options={[
+                { value: "", label: "Selecione um cliente (opcional)" },
+                ...customers.map((c) => ({ value: c.id, label: `${c.name} - ${c.phone}` })),
+              ]}
+            />
           </div>
         </div>
 
@@ -270,19 +267,14 @@ export default function PreOrderFormPage({ params }: { params: Promise<{ id?: st
                 <div key={index} className="grid grid-cols-12 gap-4 items-end border-b pb-4">
                   <div className="col-span-5">
                     <Label>Produto</Label>
-                    <select
+                    <SelectBox
                       value={item.productId}
-                      onChange={(e) => handleItemChange(index, "productId", e.target.value)}
-                      className="w-full p-2 border rounded-md"
+                      onValueChange={(v) => handleItemChange(index, "productId", v)}
+                      options={products.map((product) => ({ value: product.id, label: product.name }))}
+                      placeholder="Selecione um produto"
+                      aria-label="Produto"
                       required
-                    >
-                      <option value="">Selecione um produto</option>
-                      {products.map((product) => (
-                        <option key={product.id} value={product.id}>
-                          {product.name}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                   
                   <div className="col-span-2">

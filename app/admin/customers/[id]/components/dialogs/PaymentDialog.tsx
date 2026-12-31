@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/app/components/ui/date-field";
 import { useState } from "react";
 import { Banknote, CreditCard, DollarSign, Loader2, QrCode, Wallet } from "lucide-react";
 import { Button } from "../../../../../components/ui/button";
@@ -127,13 +128,12 @@ export function PaymentDialog({
               <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">
                 Data do Pagamento
               </label>
-              <input
-                type="date"
+              <DateField
                 value={paymentDate}
                 disabled={isProcessingPayment}
-                onChange={(e) => setPaymentDate(e.target.value)}
+                onValueChange={setPaymentDate}
                 max={todaySP()}
-                className="w-full h-[52px] px-3 border border-slate-200 rounded-xl text-base text-slate-900 bg-white outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                className="h-[52px] rounded-xl text-base"
               />
               <p className="text-xs text-slate-400">Deixe em branco para usar a data atual</p>
             </div>

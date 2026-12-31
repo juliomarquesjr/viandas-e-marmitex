@@ -1,15 +1,17 @@
 "use client";
 
+import { DateField } from "@/app/components/ui/date-field";
+import { dateStringSP, SAO_PAULO_OFFSET } from "@/lib/date-range";
 import { useState } from "react";
 import { Button } from "@/app/components/ui/button";
 import {
   Select,
+  SelectBox,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/app/components/ui/select";
-import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/app/components/ui/card";
 import { DeliveryStatusBadge } from "@/app/components/DeliveryStatusBadge";
@@ -24,6 +26,17 @@ type DeliveryStatus =
   | "in_transit" 
   | "delivered" 
   | "cancelled";
+
+const QUARTERS = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, "0")}:${String((i % 4) * 15).padStart(2, "0")}`);
+
+const hourSP = (date: Date) =>
+  date.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** O próximo quarto de hora cheio, para a hora não ficar vazia ao escolher o dia. */
+const nextQuarterSP = () => {
+  const now = hourSP(new Date());
+  return QUARTERS.find((q) => q > now) ?? "23:45";
+};
 
 interface DeliveryStatusUpdaterProps {
   preOrderId: string;
@@ -42,12 +55,12 @@ export function DeliveryStatusUpdater({
 }: DeliveryStatusUpdaterProps) {
   const { showToast } = useToast();
   const [status, setStatus] = useState<DeliveryStatus>(currentStatus);
-  const [estimatedTime, setEstimatedTime] = useState<string>(
-    estimatedDeliveryTime
-      ? new Date(estimatedDeliveryTime).toISOString().slice(0, 16)
-      : ""
-  );
+  // no horário de Brasília: em UTC, cada atualização empurrava a previsão 3 horas para a frente
+  const initial = estimatedDeliveryTime ? new Date(estimatedDeliveryTime) : null;
+  const [estimatedDay, setEstimatedDay] = useState(initial ? dateStringSP(initial) : "");
+  const [estimatedHour, setEstimatedHour] = useState(initial ? hourSP(initial) : "");
   const [isUpdating, setIsUpdating] = useState(false);
+  const hours = QUARTERS.includes(estimatedHour) || !estimatedHour ? QUARTERS : [...QUARTERS, estimatedHour].sort();
 
   const handleUpdate = async () => {
     setIsUpdating(true);
@@ -56,8 +69,8 @@ export function DeliveryStatusUpdater({
         status,
       };
 
-      if (estimatedTime) {
-        updateData.estimatedDeliveryTime = new Date(estimatedTime).toISOString();
+      if (estimatedDay && estimatedHour) {
+        updateData.estimatedDeliveryTime = new Date(`${estimatedDay}T${estimatedHour}:00${SAO_PAULO_OFFSET}`).toISOString();
       }
 
       const response = await fetch(`/api/pre-orders/${preOrderId}/delivery`, {
@@ -111,12 +124,25 @@ export function DeliveryStatusUpdater({
 
         <div className="space-y-2">
           <Label htmlFor="estimatedTime">Tempo Estimado de Entrega</Label>
-          <Input
-            id="estimatedTime"
-            type="datetime-local"
-            value={estimatedTime}
-            onChange={(e) => setEstimatedTime(e.target.value)}
-          />
+          <div className="flex gap-2">
+            <DateField
+              id="estimatedTime"
+              value={estimatedDay}
+              onValueChange={(day) => {
+                setEstimatedDay(day);
+                if (!estimatedHour) setEstimatedHour(nextQuarterSP());
+              }}
+            />
+            <SelectBox
+              value={estimatedHour}
+              onValueChange={setEstimatedHour}
+              options={hours.map((h) => ({ value: h, label: h }))}
+              placeholder="Hora"
+              aria-label="Hora estimada"
+              disabled={!estimatedDay}
+              className="w-[110px] shrink-0"
+            />
+          </div>
         </div>
 
         {deliveryPersonId && (
