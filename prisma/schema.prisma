@@ -45,6 +45,7 @@ model UserProfile {
   homePage    String? // página que abre ao entrar (uma das HOME_PAGES do cargo)
   themeMode   String? // light | dark
   themeAccent String? // blue | emerald | amber | rose | violet
+  preOrdersView String? // table | board: como a tela Pré-Pedidos abre
   alerts      Json? // por aviso, os canais ligados (ver lib/profile/rules.ts)
   lastLoginAt DateTime?
   updatedAt   DateTime  @updatedAt

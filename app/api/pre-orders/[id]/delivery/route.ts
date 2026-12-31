@@ -137,6 +137,12 @@ export async function PUT(
       return NextResponse.json({ error: CLOSED_MESSAGE, code: 'ORDER_CLOSED' }, { status: 409 });
     }
 
+    // Desfazer: só vale se ninguém mexeu na etapa desde então, e não manda outro WhatsApp ao cliente
+    const undoing = body.undoFrom !== undefined;
+    if (undoing && body.undoFrom !== preOrder.deliveryStatus) {
+      return NextResponse.json({ error: 'Este pedido já mudou de etapa em outro lugar. Nada foi desfeito.', code: 'STAGE_CHANGED' }, { status: 409 });
+    }
+
     const updateData: any = {};
     const trackingData: any = {};
 
@@ -160,6 +166,9 @@ export async function PUT(
       if (body.status === 'delivered') {
         updateData.deliveredAt = new Date();
       }
+      // O horário marcado pelo clique desfeito não vale: a próxima saída ou entrega grava o dela
+      if (undoing && body.undoFrom === 'delivered') updateData.deliveredAt = null;
+      if (undoing && body.undoFrom === 'out_for_delivery') updateData.deliveryStartedAt = null;
     }
 
     // Atualizar localização GPS
@@ -282,7 +291,7 @@ export async function PUT(
     // repetir a mesma etapa não manda mensagem de novo. Falha no envio não desfaz a mudança.
     // (saiu para entrega → em trânsito é a mesma mensagem)
     const event = updateData.deliveryStatus ? eventOfStatus(updateData.deliveryStatus) : null;
-    const notify = event !== null && event !== eventOfStatus(preOrder.deliveryStatus);
+    const notify = !undoing && event !== null && event !== eventOfStatus(preOrder.deliveryStatus);
     const customerNotice = event && notify ? await notifyOrderEvent(preOrderId, event) : null;
 
     return NextResponse.json({ ...result, customerNotice });

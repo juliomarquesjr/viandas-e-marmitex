@@ -87,6 +87,7 @@
   --modal-header-close-hover: rgba(37, 99, 235, 0.08);
 
   /* Estados do pré-pedido — uma cor por etapa, reusada em trilho, avatar, chip e trilha do dia */
+  --state-aprovacao: #0891b2; --state-aprovacao-bg: #cffafe; --state-aprovacao-fg: #155e75;
   --state-fila: #64748b;      --state-fila-bg: #f1f5f9;      --state-fila-fg: #475569;
   --state-producao: #2563eb;  --state-producao-bg: #dbeafe;  --state-producao-fg: #1d4ed8;
   --state-pronto: #d97706;    --state-pronto-bg: #fef3c7;    --state-pronto-fg: #92400e;
@@ -97,6 +98,7 @@
   /* Versão sólida (preenchimento) + a cor do texto que vai sobre ela.
      Separada da cor de destaque: âmbar e verde-azulado não passam no
      contraste com texto branco, e no tema escuro os matizes são claros. */
+  --state-aprovacao-solid: #0e7490; --state-aprovacao-on: #ffffff;
   --state-fila-solid: #475569;      --state-fila-on: #ffffff;
   --state-producao-solid: #2563eb;  --state-producao-on: #ffffff;
   --state-pronto-solid: #b45309;    --state-pronto-on: #ffffff;
@@ -314,6 +316,7 @@ body {
   --muted-foreground-strong: #49566c;
 
   /* Estados do pré-pedido — uma cor por etapa, reusada em trilho, avatar, chip e trilha do dia */
+  --state-aprovacao: #0891b2; --state-aprovacao-bg: #cffafe; --state-aprovacao-fg: #155e75;
   --state-fila: #64748b;      --state-fila-bg: #f1f5f9;      --state-fila-fg: #475569;
   --state-producao: #2563eb;  --state-producao-bg: #dbeafe;  --state-producao-fg: #1d4ed8;
   --state-pronto: #d97706;    --state-pronto-bg: #fef3c7;    --state-pronto-fg: #92400e;
@@ -324,6 +327,7 @@ body {
   /* Versão sólida (preenchimento) + a cor do texto que vai sobre ela.
      Separada da cor de destaque: âmbar e verde-azulado não passam no
      contraste com texto branco, e no tema escuro os matizes são claros. */
+  --state-aprovacao-solid: #0e7490; --state-aprovacao-on: #ffffff;
   --state-fila-solid: #475569;      --state-fila-on: #ffffff;
   --state-producao-solid: #2563eb;  --state-producao-on: #ffffff;
   --state-pronto-solid: #b45309;    --state-pronto-on: #ffffff;
@@ -482,6 +486,7 @@ body {
   --muted-foreground-strong: #adb9ca;
 
   /* Estados do pré-pedido — redefinidos para o fundo escuro, não invertidos */
+  --state-aprovacao: #22d3ee; --state-aprovacao-bg: #0c3a45; --state-aprovacao-fg: #a5f3fc;
   --state-fila: #94a3b8;      --state-fila-bg: #1e293b;      --state-fila-fg: #cbd5e1;
   --state-producao: #60a5fa;  --state-producao-bg: #16305c;  --state-producao-fg: #bfdbfe;
   --state-pronto: #fbbf24;    --state-pronto-bg: #3d2c0a;    --state-pronto-fg: #fde68a;
@@ -490,6 +495,7 @@ body {
   --state-faturado: #2dd4bf;  --state-faturado-bg: #10403c;  --state-faturado-fg: #99f6e4;
   --state-cancelado: #64748b; --state-cancelado-bg: #16202f; --state-cancelado-fg: #94a3b8;
   /* No escuro o sólido é o matiz claro e o texto por cima é escuro. */
+  --state-aprovacao-solid: #22d3ee; --state-aprovacao-on: #04222a;
   --state-fila-solid: #94a3b8;      --state-fila-on: #0f172a;
   --state-producao-solid: #60a5fa;  --state-producao-on: #0b1220;
   --state-pronto-solid: #fbbf24;    --state-pronto-on: #1c1300;
