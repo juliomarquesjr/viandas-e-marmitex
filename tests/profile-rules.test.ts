@@ -33,8 +33,11 @@ describe('mudanças do perfil', () => {
       data: { displayName: 'Marina', jobTitle: null, phone: '62999998888' },
     });
   });
+  it('guarda a visualização dos Pré-Pedidos', () => {
+    for (const view of ['table', 'board']) assert.deepEqual(parseChanges({ preOrdersView: view }, 'pdv'), { data: { preOrdersView: view } });
+  });
   it('recusa valores inválidos', () => {
-    for (const body of [null, { phone: '9999' }, { phone: 5 }, { displayName: 'a'.repeat(41) }, { homePage: '/admin' }, { theme: { mode: 'neon', accent: 'blue' } }, { theme: null }]) {
+    for (const body of [null, { phone: '9999' }, { phone: 5 }, { displayName: 'a'.repeat(41) }, { homePage: '/admin' }, { theme: { mode: 'neon', accent: 'blue' } }, { theme: null }, { preOrdersView: 'lista' }, { preOrdersView: null }]) {
       assert.ok('error' in parseChanges(body, 'pdv'), JSON.stringify(body));
     }
   });

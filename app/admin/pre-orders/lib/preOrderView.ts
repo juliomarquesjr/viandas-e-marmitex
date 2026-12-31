@@ -128,15 +128,14 @@ type StageMeta = {
 };
 
 export const STAGE_META: Record<PreOrderStage, StageMeta> = {
-  // Pedido que o cliente fez e o operador ainda não aceitou. Reusa o âmbar de
-  // "pronto" (globals.css está fora do escopo desta tarefa); o rótulo e o ícone
-  // é que distinguem as duas etapas. Não conta como dinheiro em aberto: ainda
-  // pode ser recusado.
+  // Pedido que o cliente fez e o operador ainda não aceitou. Tem cor própria para não se
+  // confundir com "Aguardando retirada" na mesma tela. Não conta como dinheiro em aberto:
+  // ainda pode ser recusado.
   aprovacao: {
     label: "Aguardando aprovação",
     railLabel: "Aprovação",
     icon: Hourglass,
-    token: "pronto",
+    token: "aprovacao",
     open: false,
   },
   fila: { label: "Na fila", railLabel: "Na fila", icon: ClipboardList, token: "fila", open: true },
@@ -307,6 +306,34 @@ export function formatElapsed(from: string | Date, now: Date = new Date()): stri
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   return rest === 0 ? `há ${hours}h` : `há ${hours}h${String(rest).padStart(2, "0")}`;
+}
+
+/** Igual a `formatElapsed`, mas conta em dias o que passou de dois dias: "há 3 dias" no lugar de "há 74h12". */
+export function formatAge(from: string | Date, now: Date = new Date()): string {
+  const days = Math.floor((now.getTime() - new Date(from).getTime()) / 86_400_000);
+  return days >= 2 ? `há ${days} dias` : (formatElapsed(from, now) ?? "agora");
+}
+
+/**
+ * O tempo que interessa em cada etapa: desde a entrega, desde a saída, a hora prometida ou desde a anotação.
+ * `short` é para o cartão do quadro, onde a coluna já diz a etapa e só cabe o tempo.
+ */
+export function timeNoteOf(preOrder: PreOrder, now: Date, short = false): string {
+  const stage = stageOf(preOrder);
+  if (stage === "cobrar" && preOrder.deliveredAt) {
+    if (short) return formatAge(preOrder.deliveredAt, now);
+    return `${fulfillmentOf(preOrder) === "pickup" ? "retirado" : "entregue"} ${formatAge(preOrder.deliveredAt, now)}`;
+  }
+  if (stage === "rota" && preOrder.deliveryStartedAt) {
+    if (short) return formatAge(preOrder.deliveryStartedAt, now);
+    const person = preOrder.deliveryPerson?.name;
+    return `${person ? `${person} · ` : ""}saiu ${formatAge(preOrder.deliveryStartedAt, now)}`;
+  }
+  const accepted = preOrder.source === "online" && preOrder.approval === "accepted";
+  if (accepted && preOrder.estimatedDeliveryTime && (stage === "fila" || stage === "producao" || stage === "pronto" || stage === "rota")) {
+    return `${short ? "até" : "previsão"} ${formatTime(preOrder.estimatedDeliveryTime)}`;
+  }
+  return formatAge(preOrder.createdAt, now);
 }
 
 export function weightOf(item: PreOrderItem): number | null {

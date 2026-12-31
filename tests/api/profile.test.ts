@@ -39,6 +39,10 @@ const whatsapp = createServer((req, res) => {
   req.on('end', () => {
     if (req.url?.startsWith('/message/sendText/')) sent.push(JSON.parse(body));
     res.setHeader('Content-Type', 'application/json');
+    if (req.url?.startsWith('/instance/fetchInstances')) {
+      const name = new URL(req.url, 'http://x').searchParams.get('instanceName');
+      return res.end(JSON.stringify([{ name, connectionStatus: 'open', number: '5562900000000' }]));
+    }
     res.end(JSON.stringify(req.url?.startsWith('/instance/connectionState/') ? { instance: { state: 'open' } } : { key: { id: 'x' } }));
   });
 });
@@ -177,6 +181,44 @@ test('pagamento informado pelo cliente avisa o administrador que pediu, nunca o 
   } finally {
     await prisma.notification.deleteMany({ where: { customerId: customer.id } });
     await prisma.order.deleteMany({ where: { customerId: customer.id } });
+    await prisma.customer.delete({ where: { id: customer.id } });
+  }
+});
+
+test('a visualização dos Pré-Pedidos fica na conta e não mexe na de outra pessoa', async () => {
+  const admin = await enter(ADMIN);
+  assert.equal((await admin.send('/api/profile')).body.preOrdersView, null);
+  assert.equal((await admin.send('/api/profile', 'PUT', { preOrdersView: 'board' })).body.preOrdersView, 'board');
+  assert.equal((await admin.send('/api/profile', 'PUT', { preOrdersView: 'lista' })).status, 400);
+  // outro navegador, mesma conta
+  assert.equal((await (await enter(ADMIN)).send('/api/profile')).body.preOrdersView, 'board');
+  assert.equal((await (await enter(PDV)).send('/api/profile')).body.preOrdersView, null);
+});
+
+test('desfazer a etapa volta sem outra mensagem ao cliente, e só se ninguém mexeu depois', async () => {
+  const admin = await enter(ADMIN);
+  const customer = await prisma.customer.create({ data: { name: 'QA Perfil Cliente', phone: '62999997777', phoneIsWhatsapp: true } });
+  const { id } = await prisma.preOrder.create({ data: { customerId: customer.id, notifyCustomer: true, deliveryStatus: 'preparing' } });
+  const move = (body: object) => admin.send(`/api/pre-orders/${id}/delivery`, 'PUT', body);
+  const order = () => prisma.preOrder.findUniqueOrThrow({ where: { id } });
+  try {
+    assert.equal((await move({ status: 'out_for_delivery' })).body.customerNotice?.status, 'sent');
+    assert.equal((await waitForMessages(1)).length, 1);
+    assert.ok((await order()).deliveryStartedAt);
+
+    const undone = await move({ status: 'preparing', undoFrom: 'out_for_delivery' });
+    assert.deepEqual([undone.status, undone.body.customerNotice], [200, null]);
+    assert.equal((await waitForMessages(1)).length, 0, 'desfazer não avisa o cliente');
+    const back = await order();
+    assert.deepEqual([back.deliveryStatus, back.deliveryStartedAt], ['preparing', null]);
+
+    // outra pessoa já levou o pedido adiante: o desfazer atrasado não passa por cima
+    await move({ status: 'delivered' });
+    const late = await move({ status: 'preparing', undoFrom: 'ready' });
+    assert.deepEqual([late.status, late.body.code], [409, 'STAGE_CHANGED']);
+    assert.equal((await order()).deliveryStatus, 'delivered');
+  } finally {
+    await prisma.preOrder.delete({ where: { id } });
     await prisma.customer.delete({ where: { id: customer.id } });
   }
 });
