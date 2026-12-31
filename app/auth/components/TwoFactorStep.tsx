@@ -2,6 +2,7 @@
 
 import { CodeInput } from "@/app/components/two-factor/CodeInput";
 import { Button } from "@/app/components/ui/button";
+import { Switch } from "@/app/components/ui/switch";
 import { useState, type FormEvent } from "react";
 
 interface TwoFactorStepProps {
@@ -35,20 +36,22 @@ export function TwoFactorStep({ loading, error, onSubmit, onCancel }: TwoFactorS
       </div>
 
       {/* Antes do código: o sexto dígito já envia o formulário */}
-      <label className="flex items-start gap-2.5 text-sm text-[color:var(--foreground)]">
-        <input
-          type="checkbox"
-          checked={remember}
-          onChange={(event) => setRemember(event.target.checked)}
-          className="mt-0.5 h-4 w-4 accent-[color:var(--primary)]"
-        />
-        <span>
+      <div className="flex items-center justify-between gap-4">
+        <label htmlFor="remember-device" className="cursor-pointer text-sm text-[color:var(--foreground)]">
           Lembrar este dispositivo
-          <span className="block text-xs text-[color:var(--muted-foreground)]">
-            Não marque em computador compartilhado, como o do caixa.
+          <span id="remember-device-hint" className="block text-xs text-[color:var(--muted-foreground)]">
+            Não ative em computador compartilhado, como o do caixa.
           </span>
-        </span>
-      </label>
+        </label>
+        <Switch
+          id="remember-device"
+          aria-label="Lembrar este dispositivo"
+          aria-describedby="remember-device-hint"
+          className="data-[state=unchecked]:bg-slate-400"
+          checked={remember}
+          onCheckedChange={setRemember}
+        />
+      </div>
 
       <CodeInput key={String(recovery)} value={code} onChange={setCode} recovery={recovery} submitOnComplete autoFocus />
       {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}

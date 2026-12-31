@@ -12,7 +12,7 @@ Depois da senha **ou do rosto**, o funcionário digita um código de 6 dígitos 
 - A migration define a data para 30 dias depois de ser aplicada. Até lá, um aviso no painel convida a ativar.
 - Depois da data, o administrador sem 2FA faz o cadastro na própria tela de login. Ninguém fica trancado para fora.
 - Sessões já abertas não são encerradas: a exigência vale no próximo login.
-- "Lembrar" vem desmarcado. Não use em computador compartilhado, como o do caixa.
+- "Lembrar" vem desligado. Não use em computador compartilhado, como o do caixa.
 - Cinco códigos errados bloqueiam novas tentativas por 15 minutos. O mesmo código não serve duas vezes.
 - Trocar a senha, desativar ou redefinir a verificação esquece todos os dispositivos.
 
