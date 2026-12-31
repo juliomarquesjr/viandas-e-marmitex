@@ -2,6 +2,8 @@
 // Puro: serve à prévia da tela, ao e-mail (que converte o mesmo texto em HTML) e aos testes.
 // O WhatsApp aplica a formatação sozinho ao receber; aqui só mostramos o resultado antes de enviar.
 
+import { findLinks } from './links';
+
 export type FormatNode =
   | { type: 'text'; text: string }
   | { type: 'bold' | 'italic' | 'strike'; children: FormatNode[] }
@@ -15,13 +17,14 @@ const INLINE = /(```)([\s\S]+?)\1|([*_~])(?=\S)([^\n]*?\S)\3(?![\p{L}\p{N}])/gu;
 
 export function parseFormatting(text: string): FormatNode[] {
   const nodes: FormatNode[] = [];
+  const links = findLinks(text);
   let last = 0;
   // um regex por chamada: a recursão (negrito dentro de itálico) não pode dividir o lastIndex
   const re = new RegExp(INLINE.source, INLINE.flags);
   for (let m = re.exec(text); m; m = re.exec(text)) {
     const start = m.index;
-    // "_" no meio de uma palavra (maria_souza_x) não abre itálico
-    if (m[3] && start > 0 && /[\p{L}\p{N}]/u.test(text[start - 1])) {
+    // "_" no meio de uma palavra (maria_souza_x) ou de um endereço (instagram.com/_maria_) não abre itálico
+    if (m[3] && ((start > 0 && /[\p{L}\p{N}]/u.test(text[start - 1])) || links.some((l) => start > l.start && start < l.end))) {
       re.lastIndex = start + 1;
       continue;
     }
