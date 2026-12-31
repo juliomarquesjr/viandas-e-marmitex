@@ -15,9 +15,9 @@
   --att-ink: #9f1239;
   --att-speed: 1.5s;
 }
-.dark [data-att-level="calm"] { --att-ink: #fcd34d; }
-.dark [data-att-level="warning"] { --att-ink: #fdba74; }
-.dark [data-att-level="urgent"] { --att-ink: #fda4af; }
+[data-admin-theme="dark"] [data-att-level="calm"] { --att-ink: #fcd34d; }
+[data-admin-theme="dark"] [data-att-level="warning"] { --att-ink: #fdba74; }
+[data-admin-theme="dark"] [data-att-level="urgent"] { --att-ink: #fda4af; }
 
 @keyframes att-breathe {
   0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--att) 40%, transparent), 0 8px 26px -12px color-mix(in srgb, var(--att) 55%, transparent); }

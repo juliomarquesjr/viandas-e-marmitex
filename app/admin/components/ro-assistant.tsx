@@ -159,7 +159,7 @@ function RoPainel({ raised = false, semBotaoFlutuante = false, defaultOpen = fal
 
   // com uma janela de diálogo aberta (envio de fechamento, cadastro...) o botão flutuante sai da frente dos botões dela
   useEffect(() => {
-    const ler = () => setJanelaAberta(document.querySelector('[role="dialog"][data-state="open"]') !== null);
+    const ler = () => setJanelaAberta(document.querySelector('[role="dialog"][data-state="open"], [data-painel-lateral]') !== null);
     ler();
     const observador = new MutationObserver(ler);
     observador.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-state"] });

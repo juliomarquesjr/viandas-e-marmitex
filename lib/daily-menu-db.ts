@@ -1,7 +1,7 @@
 // Cardápio do dia no banco. Os dias são "AAAA-MM-DD" de Brasília (ver lib/date-range.ts).
 
 import prisma from '@/lib/prisma';
-import { summarizeMenu, type MenuInput, type MenuSummary } from './daily-menu';
+import { summarizeMenu, type MenuInput, type MenuOverview, type MenuSummary } from './daily-menu';
 
 export interface MenuItemDTO {
   id: string;
@@ -122,16 +122,17 @@ export async function deleteMenu(date: string): Promise<boolean> {
   return result.count > 0;
 }
 
-/** Resumos por dia, do mais novo para o mais antigo. */
-export async function listMenuSummaries(opts: {
+interface ListOptions {
   from?: string;
   to?: string;
   published?: boolean;
   before?: string;
   limit?: number;
   offset?: number;
-}): Promise<MenuSummary[]> {
-  const rows = await prisma.dailyMenu.findMany({
+}
+
+function findRows(opts: ListOptions) {
+  return prisma.dailyMenu.findMany({
     where: {
       ...(opts.published ? { status: 'published' } : {}),
       date: {
@@ -145,5 +146,17 @@ export async function listMenuSummaries(opts: {
     take: Math.min(opts.limit ?? 120, 400),
     include: { sections: { orderBy: { position: 'asc' }, include: { items: { orderBy: { position: 'asc' }, select: { name: true, featured: true } } } } },
   });
-  return rows.map((row) => summarizeMenu(row));
+}
+
+/** Resumos por dia, do mais novo para o mais antigo. */
+export async function listMenuSummaries(opts: ListOptions): Promise<MenuSummary[]> {
+  return (await findRows(opts)).map((row) => summarizeMenu(row));
+}
+
+/** Os mesmos resumos com os itens de cada seção (tela de Cardápios do administrador). */
+export async function listMenuOverviews(opts: ListOptions): Promise<MenuOverview[]> {
+  return (await findRows(opts)).map((row) => ({
+    ...summarizeMenu(row),
+    sections: row.sections.map((s) => ({ name: s.name, items: s.items.map((i) => i.name) })),
+  }));
 }

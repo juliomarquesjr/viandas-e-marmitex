@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { customerVisibility, isValidDay, isVisibleToCustomer, lastVisibleDay, parseDaysAhead, summarizeMenu, validateMenuInput, visibleFromDay, weekGroupLabel } from '../lib/daily-menu';
+import { customerVisibility, frequentItems, isValidDay, isVisibleToCustomer, lastVisibleDay, parseDaysAhead, summarizeMenu, validateMenuInput, visibleFromDay, weekGroupLabel } from '../lib/daily-menu';
 
 const menu = (over: Record<string, unknown> = {}) => ({
   status: 'published',
@@ -78,4 +78,13 @@ describe('resumo e visibilidade', () => {
     assert.equal(weekGroupLabel('2026-10-04', '2026-10-09'), 'Semana passada');
     assert.equal(weekGroupLabel('2026-09-21', '2026-10-09'), 'Há 2 semanas');
   });
+});
+
+it('itens já usados: os da seção, do mais frequente ao menos, sem os que já estão no cardápio', () => {
+  const menu = (mains: string[], sides: string[]) => ({ sections: [{ name: 'Pratos principais', items: mains }, { name: 'Acompanhamentos', items: sides }] });
+  const menus = [menu(['Frango', 'Bife'], ['Arroz']), menu(['frango ', 'Peixe'], ['Arroz', 'Feijão']), menu(['Bife', 'Frango'], [])];
+  assert.deepEqual(frequentItems(menus, 'pratos principais', []), ['Frango', 'Bife', 'Peixe']);
+  assert.deepEqual(frequentItems(menus, 'Pratos principais', ['FRANGO']), ['Bife', 'Peixe']);
+  assert.deepEqual(frequentItems(menus, 'Acompanhamentos', [], 1), ['Arroz']);
+  assert.deepEqual(frequentItems(menus, 'Sobremesa', []), []);
 });

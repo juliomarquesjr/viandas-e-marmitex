@@ -18,7 +18,8 @@ O administrador monta o **cardápio de cada dia** (seções e itens) e publica. 
 
 ### Telas
 
-- **Admin → Cardápios** (`/admin/menus`): a faixa "Quanto o cliente enxerga" (escolhe os dias à frente; `GET/PUT /api/admin/menus/settings`), a semana de segunda a domingo (um cartão por dia: Publicado / Rascunho / Sem cardápio, com a linha "Cliente vê", "Aparece amanhã/em N dias" ou "Só você vê") e a lista com abas Próximos e recentes · Anteriores · Rascunhos (Editar, Publicar, Duplicar). "Novo cardápio" e "Copiar de outro dia" abrem um diálogo.
+- **Admin → Cardápios** (`/admin/menus`): a faixa "Quanto o cliente enxerga" (escolhe os dias à frente; `GET/PUT /api/admin/menus/settings`); **hoje em destaque**, com todos os pratos e "Enviar para todos"; os **3 próximos dias** para preparar; a semana escolhida em cartões; e a lista com abas Próximos e recentes · Anteriores · Rascunhos.
+- **Painel de montagem** (`DayPanel`, abre ao lado sem sair da tela por "Criar", "Editar", "Novo cardápio" ou "Copiar para outro dia"): começa de um cardápio pronto (com "Desfazer"), sugere os itens já usados em cada seção (`frequentItems`, sobre os 120 dias carregados) e salva como rascunho ou publica. Fechar com mudanças pede confirmação. O que está escrito no campo sem Enter também é salvo.
 - **Admin → Editar** (`/admin/menus/[AAAA-MM-DD]`, `?copiar=AAAA-MM-DD` começa de uma cópia, sempre como rascunho): dia, título e observação; seções e itens (nome, descrição, destaque, vegetariano, ordem); publicação (Publicado/Rascunho, botão de pedido, avisar no sino); prévia ao vivo "Como o cliente vê". Aviso ao sair com mudanças não salvas; "Apagar este cardápio" com confirmação.
 - **Cliente → Início**: depois do saldo, um aviso de uma linha ("Cardápio de hoje disponível · Feijoada completa e mais 8 itens"). Só aparece com cardápio publicado (de hoje, ou o de amanhã; `GET /api/customer/menus?until=tomorrow`).
 - **Cliente → Cardápio** (`/cardapio`, `?dia=AAAA-MM-DD`): faixa de dias (últimos publicados, hoje e os próximos 6 dias, com um ponto nos que já saíram e tracejado nos que ainda não), o cardápio completo (dia passado mostra "só para consulta"), "Escolher data" e a lista de anteriores agrupada em Hoje e amanhã · Esta semana · Semana passada · Há N semanas, com "Ver mais antigos". No computador, lista à esquerda e cardápio à direita.
@@ -27,7 +28,7 @@ O administrador monta o **cardápio de cada dia** (seções e itens) e publica. 
 
 | Quem | Rota | O que faz |
 |---|---|---|
-| Admin | `GET /api/admin/menus?from&to` | Resumos por dia (data, título, situação, itens, pratos principais, destaque) |
+| Admin | `GET /api/admin/menus?from&to` | Resumos por dia (data, título, situação, itens, pratos principais, destaque) e os nomes dos itens de cada seção |
 | Admin | `GET`/`PUT`/`DELETE /api/admin/menus/[date]` | Lê (`menu: null` se não existe), grava o cardápio inteiro (substitui seções e itens) ou apaga |
 | Cliente | `GET /api/customer/menus?before&limit` | Resumos dos publicados visíveis, do mais novo ao mais antigo (padrão 30, máx. 60), mais `today` do servidor |
 | Cliente | `GET /api/customer/menus/[date]` | O cardápio do dia (`menu: null` se não existe, é rascunho ou é futuro) |

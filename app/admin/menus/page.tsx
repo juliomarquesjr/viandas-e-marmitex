@@ -3,20 +3,28 @@
 import { useToast } from "@/app/components/Toast";
 import { Button } from "@/app/components/ui/button";
 import { addDaysToDay, todaySP } from "@/lib/date-range";
-import { AlertCircle, BookOpen, Copy, MessageCircle, Plus, RefreshCw } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/app/components/ui/dialog";
+import { AlertCircle, BookOpen, MessageCircle, Plus, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BulkMenuDialog } from "../components/messages/BulkMenuDialog";
 import { MENU_DAYS_AHEAD } from "@/lib/daily-menu";
 import { PageHeader } from "../components/layout";
+import { CopyMenuDialog } from "./components/CopyMenuDialog";
+import { DayPanel } from "./components/DayPanel";
 import { MenuTable, type MenuTab } from "./components/MenuTable";
-import { NewMenuDialog } from "./components/NewMenuDialog";
+import { NextDays } from "./components/NextDays";
+import { TodayCard } from "./components/TodayCard";
 import { VisibilityBar } from "./components/VisibilityBar";
-import { WeekStrip } from "./components/WeekStrip";
-import { api, mondayOf, menuApi, toPayload, toDraft, type MenuDTO, type MenuSummary } from "./lib";
+import { WeekCards } from "./components/WeekCards";
+import { api, mondayOf, menuApi, toPayload, toDraft, type MenuDTO, type MenuOverview } from "./lib";
 
 const HISTORY_DAYS = 120;
 const AHEAD_DAYS = 45;
+const NEXT_DAYS = 3;
+
+/** Para onde ir: outro dia no painel, a edição completa, ou fechar (null). */
+type Destination = { day: string; copyFrom?: string } | { href: string } | null;
 
 export default function MenusPage() {
   const router = useRouter();
@@ -24,11 +32,15 @@ export default function MenusPage() {
 
   const today = useMemo(() => todaySP(), []);
   const [monday, setMonday] = useState(() => mondayOf(todaySP()));
-  const [menus, setMenus] = useState<MenuSummary[]>([]);
+  const [menus, setMenus] = useState<MenuOverview[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<MenuTab>("recent");
-  const [dialog, setDialog] = useState<{ mode: "new" | "copy"; source?: string } | null>(null);
+  const [panel, setPanel] = useState<{ day: string; copyFrom?: string } | null>(null);
+  const [dirty, setDirty] = useState(false);
+  /** Destino que espera a confirmação de sair sem salvar (undefined = nenhum). */
+  const [leaving, setLeaving] = useState<Destination | undefined>(undefined);
+  const [copying, setCopying] = useState<string | null>(null);
   const [publishing, setPublishing] = useState<string | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [daysAhead, setDaysAhead] = useState<number>(MENU_DAYS_AHEAD.DEFAULT);
@@ -39,7 +51,7 @@ export default function MenusPage() {
     setError(null);
     const from = addDaysToDay(today, -HISTORY_DAYS);
     const to = addDaysToDay(today, AHEAD_DAYS);
-    const result = await api<{ menus: MenuSummary[] }>(`/api/admin/menus?from=${from}&to=${to}`);
+    const result = await api<{ menus: MenuOverview[] }>(`/api/admin/menus?from=${from}&to=${to}`);
     if (result.ok) setMenus(result.data.menus);
     else setError(result.message);
     setLoading(false);
@@ -88,7 +100,26 @@ export default function MenusPage() {
     return day;
   }, [byDay, today]);
 
-  const open = (day: string, copyFrom?: string) => router.push(`/admin/menus/${day}${copyFrom ? `?copiar=${copyFrom}` : ""}`);
+  const move = (to: Destination) => {
+    setLeaving(undefined);
+    setDirty(false);
+    if (to && "href" in to) router.push(to.href);
+    else setPanel(to);
+  };
+  const go = (to: Destination) => {
+    if (to && "day" in to && panel && to.day === panel.day && !to.copyFrom) return; // já está aberto
+    if (panel && dirty) setLeaving(to);
+    else move(to);
+  };
+  const edit = (day: string) => go({ day });
+
+  const next = useMemo(() => Array.from({ length: NEXT_DAYS }, (_, i) => addDaysToDay(today, i + 1)), [today]);
+  const isThisWeek = monday === mondayOf(today);
+  const weekDays = useMemo(() => {
+    const all = Array.from({ length: 7 }, (_, i) => addDaysToDay(monday, i));
+    return isThisWeek ? all.filter((d) => d !== today && !next.includes(d)) : all;
+  }, [monday, isThisWeek, today, next]);
+  const copySource = copying ? byDay.get(copying) : undefined;
 
   const publish = async (day: string) => {
     setPublishing(day);
@@ -113,23 +144,23 @@ export default function MenusPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${panel ? "min-[1500px]:pr-[440px]" : ""}`}>
       <PageHeader
         title="Cardápios"
         description="Monte o cardápio de cada dia"
         icon={BookOpen}
         actions={
           <>
-            <Button size="sm" variant="outline" onClick={() => setBulkOpen(true)} className="border-green-300 bg-green-50 text-green-800 hover:bg-green-100">
-              <MessageCircle className="mr-1.5 h-4 w-4" aria-hidden="true" />
-              Enviar cardápio para todos
+            <Button
+              variant="outline"
+              onClick={() => setBulkOpen(true)}
+              className="border-green-300 bg-green-50 font-bold text-green-800 hover:bg-green-100 dark:border-green-800 dark:bg-green-950 dark:text-green-200 dark:hover:bg-green-900"
+            >
+              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+              Enviar o de hoje para todos
             </Button>
-            <Button size="sm" variant="outline" onClick={() => setDialog({ mode: "copy" })} disabled={menus.length === 0}>
-              <Copy className="mr-1.5 h-4 w-4" aria-hidden="true" />
-              Copiar de outro dia
-            </Button>
-            <Button size="sm" onClick={() => setDialog({ mode: "new" })}>
-              <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
+            <Button className="font-bold" onClick={() => edit(suggestedDay)}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
               Novo cardápio
             </Button>
           </>
@@ -155,12 +186,30 @@ export default function MenusPage() {
         ) : (
           <>
             <VisibilityBar today={today} daysAhead={daysAhead} saving={savingAhead} onChange={(days) => void changeDaysAhead(days)} />
-            <WeekStrip
+            <div className={`grid gap-5 ${panel ? "" : "min-[1180px]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"}`}>
+              <TodayCard
+                today={today}
+                menu={byDay.get(today)}
+                publishing={publishing === today}
+                onEdit={() => edit(today)}
+                onCopy={() => setCopying(today)}
+                onPublish={() => void publish(today)}
+                onSend={() => setBulkOpen(true)}
+              />
+              <NextDays days={next} today={today} daysAhead={daysAhead} byDay={byDay} publishing={publishing} active={panel?.day ?? null} onEdit={edit} onPublish={(day) => void publish(day)} />
+            </div>
+            <WeekCards
               monday={monday}
+              days={weekDays}
+              isThisWeek={isThisWeek}
               today={today}
               daysAhead={daysAhead}
               byDay={byDay}
-              onOpen={(day) => open(day)}
+              publishing={publishing}
+              active={panel?.day ?? null}
+              onEdit={edit}
+              onCopy={setCopying}
+              onPublish={(day) => void publish(day)}
               onWeek={(delta) => setMonday((m) => addDaysToDay(m, delta * 7))}
               onThisWeek={() => setMonday(mondayOf(today))}
             />
@@ -170,26 +219,63 @@ export default function MenusPage() {
               today={today}
               menus={listed}
               publishing={publishing}
-              onOpen={(day) => open(day)}
-              onDuplicate={(day) => setDialog({ mode: "copy", source: day })}
+              onOpen={edit}
+              onCopy={setCopying}
               onPublish={(day) => void publish(day)}
             />
           </>
         )}
       </div>
 
-      <BulkMenuDialog open={bulkOpen} onClose={() => setBulkOpen(false)} />
-
-      {dialog && (
-        <NewMenuDialog
-          mode={dialog.mode}
-          suggestedDay={suggestedDay}
-          sources={menus}
-          presetSource={dialog.source}
-          onClose={() => setDialog(null)}
-          onConfirm={(day, copyFrom) => open(day, copyFrom)}
+      {panel && (
+        <DayPanel
+          key={`${panel.day}-${panel.copyFrom ?? ""}`}
+          day={panel.day}
+          copyFrom={panel.copyFrom}
+          menus={menus}
+          onDirtyChange={setDirty}
+          onDay={(day) => go({ day, copyFrom: panel.copyFrom })}
+          onFullEditor={() => go({ href: `/admin/menus/${panel.day}` })}
+          onClose={() => go(null)}
+          onSaved={() => {
+            move(null);
+            void load();
+          }}
         />
       )}
+
+      <BulkMenuDialog open={bulkOpen} onClose={() => setBulkOpen(false)} />
+
+      {copySource && (
+        <CopyMenuDialog
+          source={copySource}
+          suggestedDay={suggestedDay}
+          taken={(day) => byDay.has(day)}
+          onClose={() => setCopying(null)}
+          onConfirm={(day) => {
+            setCopying(null);
+            go({ day, copyFrom: copySource.date });
+          }}
+        />
+      )}
+
+      <Dialog open={leaving !== undefined} onOpenChange={(open) => !open && setLeaving(undefined)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Sair sem salvar?</DialogTitle>
+            <DialogDescription>Você mexeu neste cardápio e ainda não salvou.</DialogDescription>
+          </DialogHeader>
+          <div className="px-6 py-5 text-sm">Se sair agora, essas mudanças serão perdidas.</div>
+          <DialogFooter className="flex-wrap">
+            <Button type="button" variant="outline" className="min-h-[44px]" onClick={() => setLeaving(undefined)}>
+              Continuar editando
+            </Button>
+            <Button type="button" variant="destructive" className="min-h-[44px]" onClick={() => leaving !== undefined && move(leaving)}>
+              Sair sem salvar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
