@@ -15,6 +15,10 @@ Painel lateral com o crachá da pessoa. No admin, abre pelo menu do usuário; no
 
 O administrador também edita celular e função em **Usuários**.
 
+### Senha
+
+Em **Segurança → Senha → Alterar**, cada campo tem o botão de mostrar o que foi digitado, e a tela avisa se as duas senhas coincidem. A barra de força só orienta: a única exigência é ter 6 caracteres. Nome, e-mail, datas, sequências e palavras comuns quase não contam (`lib/profile/password-strength.ts`).
+
 ### Avisos
 
 | Aviso | Som | WhatsApp | E-mail | Quem recebe |
