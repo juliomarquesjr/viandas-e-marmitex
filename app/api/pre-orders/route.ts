@@ -239,12 +239,8 @@ export async function GET(request: Request) {
     }
     if (andConditions.length) where.AND = andConditions;
 
-    // Itens da trilha acompanham o recorte da lista; aguardando aprovação só
-    // entra quando o operador filtrou justamente por aprovação.
-    const itemsWhere: any = { ...where };
-    if (stage !== 'aprovacao') {
-      itemsWhere.AND = [...(itemsWhere.AND ?? []), notAwaitingCondition];
-    }
+    // "O que produzir": só o que ainda vai para a panela (na fila e em produção), seja qual for a etapa filtrada.
+    const itemsWhere = { ...summaryWhere, AND: [notAwaitingCondition, { deliveryStatus: { in: ['pending', 'preparing'] } }] };
 
     const [preOrders, total, byStatus, awaitingAgg, summaryTotal, stageRows, itemRows, itemsOrderCount] = await Promise.all([
       prisma.preOrder.findMany({

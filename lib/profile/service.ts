@@ -1,10 +1,10 @@
 import type { Prisma } from '@/lib/generated/prisma';
 import { isEvolutionConfigured } from '@/lib/evolution';
 import prisma from '@/lib/prisma';
-import { homePageFor, parseAlerts, type ProfileDTO, type Theme } from './rules';
+import { homePageFor, isPreOrdersView, parseAlerts, type ProfileDTO, type Theme } from './rules';
 
-/** Tabela ainda não criada neste banco (o código foi publicado antes da migration). */
-export const isMissingTable = (error: unknown) => (error as { code?: string } | null)?.code === 'P2021';
+/** Tabela (P2021) ou coluna (P2022) ainda não criada neste banco: o código foi publicado antes da migration. */
+export const isMissingTable = (error: unknown) => ['P2021', 'P2022'].includes((error as { code?: string } | null)?.code ?? '');
 
 async function orIfMissing<T>(task: Promise<T>, fallback: T): Promise<T> {
   try {
@@ -29,6 +29,7 @@ export async function loadProfile(userId: string, role: string): Promise<Profile
     jobTitle: profile?.jobTitle ?? '',
     homePage: homePageFor(role, profile?.homePage),
     theme: profile?.themeMode && profile.themeAccent ? ({ mode: profile.themeMode, accent: profile.themeAccent } as Theme) : null,
+    preOrdersView: isPreOrdersView(profile?.preOrdersView) ? profile.preOrdersView : null,
     alerts: parseAlerts(profile?.alerts),
     lastLoginAt: profile?.lastLoginAt?.toISOString() ?? null,
     memberSince: user.createdAt.toISOString(),

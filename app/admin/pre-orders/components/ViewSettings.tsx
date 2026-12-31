@@ -7,8 +7,8 @@ import { SlidersHorizontal } from "lucide-react";
 import { useId } from "react";
 
 interface ViewSettingsProps {
-  showRail: boolean;
-  onShowRailChange: (value: boolean) => void;
+  fullScreen: boolean;
+  onFullScreenChange: () => void;
   showCancelled: boolean;
   onShowCancelledChange: (value: boolean) => void;
   cancelledCount: number;
@@ -20,8 +20,8 @@ interface ViewSettingsProps {
  * cabeçalho, mas precisam ser achadas sem procurar.
  */
 export function ViewSettings({
-  showRail,
-  onShowRailChange,
+  fullScreen,
+  onFullScreenChange,
   showCancelled,
   onShowCancelledChange,
   cancelledCount,
@@ -45,12 +45,6 @@ export function ViewSettings({
         </p>
 
         <SettingRow
-          label="Resumo do dia"
-          hint="A faixa com itens e etapas no topo."
-          checked={showRail}
-          onCheckedChange={onShowRailChange}
-        />
-        <SettingRow
           label="Pedidos cancelados"
           hint={
             cancelledCount > 0
@@ -59,6 +53,12 @@ export function ViewSettings({
           }
           checked={showCancelled}
           onCheckedChange={onShowCancelledChange}
+        />
+        <SettingRow
+          label="Tela cheia"
+          hint="Esconde o menu e o topo. Esc volta ao normal."
+          checked={fullScreen}
+          onCheckedChange={onFullScreenChange}
         />
       </PopoverContent>
     </Popover>

@@ -11,6 +11,7 @@ Painel lateral com o crachá da pessoa. No admin, abre pelo menu do usuário; no
 | Função na equipe | Crachá e lista de Usuários. Não dá permissão nenhuma |
 | Página que abre ao entrar | Destino depois do login, entre as opções do cargo |
 | Tema e cor | Só no admin. Ficam na conta e valem em qualquer aparelho |
+| Visualização dos Pré-Pedidos | Tabela ou Quadro. Escolhida na própria tela, fica na conta e vale em qualquer aparelho |
 | Último acesso | Gravado a cada login |
 
 O administrador também edita celular e função em **Usuários**.
@@ -34,5 +35,5 @@ Em **Segurança → Senha → Alterar**, cada campo tem o botão de mostrar o qu
 ### Para desenvolvedores
 
 - Regras em `lib/profile/rules.ts`, banco em `service.ts`, envio em `alerts.ts`, login em `login.ts`. Tela em `app/components/profile/`.
-- Os dados ficam na tabela `UserProfile` (migration `20261231000500_add_user_profile`). Sem a tabela, o login e o resto do sistema continuam funcionando.
+- Os dados ficam na tabela `UserProfile` (migration `20261231000500_add_user_profile`). A visualização dos Pré-Pedidos é a coluna `preOrdersView` (migration `20261231223000_add_profile_pre_orders_view`). Sem a tabela ou a coluna, o login e o resto do sistema continuam funcionando.
 - Testes: `tests/profile-rules.test.ts` e `tests/api/profile.test.ts`.

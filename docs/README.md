@@ -19,6 +19,7 @@ Este diretório centraliza a documentação funcional e técnica do sistema de p
 - Indexação em buscadores (bloqueada): `docs/indexacao.md`
 - Fuso horário e "o dia" do negócio: `docs/fuso-horario.md`
 - Pedido online (o cliente pede pela área dele): `docs/pedido-online.md`
+- Pré-Pedidos (tabela por etapa, quadro e painel do pedido): `docs/pre-pedidos.md`
 - Cardápio diário (o admin publica, o cliente consulta): `docs/cardapio-diario.md`
 - WhatsApp do estabelecimento (Evolution API): `docs/whatsapp.md`
 - Conversas do WhatsApp com clientes (menu WhatsApp): `docs/whatsapp-conversas.md`

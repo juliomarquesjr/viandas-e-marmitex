@@ -14,29 +14,23 @@ import {
 import type { ThermalAutoPrintModuleKey } from "@/lib/runtime/printing";
 import { openEventStream } from "@/lib/realtime-stream";
 import { cn } from "@/lib/utils";
-import {
-  Loader2,
-  Maximize2,
-  Minimize2,
-  MousePointerClick,
-  Plus,
-  Search,
-  ShoppingCart,
-  WifiOff,
-  X,
-} from "lucide-react";
+import { Loader2, Plus, Search, WifiOff, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAdminChrome, useFullBleedLayout } from "@/app/admin/components/layout/AdminChromeProvider";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DayRail, type StageTally } from "./components/DayRail";
 import { OrderDesk } from "./components/OrderDesk";
-import { PreOrderDossier, TicketColumn } from "./components/PreOrderDossier";
-import { MoneyBoard } from "./components/MoneyBoard";
-import { PreOrderRow } from "./components/PreOrderRow";
+import type { OrderHandlers } from "./components/OrderActions";
+import { PreOrderDossier } from "./components/PreOrderDossier";
+import { ProductionPopover } from "./components/ProductionPopover";
 import { ReceiveTerminal, type NextInQueue } from "./components/ReceiveTerminal";
+import { StageBoard } from "./components/StageBoard";
+import { StageTable, type StageGroup } from "./components/StageTable";
+import { UndoBar, type UndoableMove } from "./components/UndoBar";
 import { ViewSettings } from "./components/ViewSettings";
+import { ViewSwitch } from "./components/ViewSwitch";
 import { toastCustomerNotice } from "./lib/customerNotice";
 import { isCashMethod, type Payment } from "./lib/payment";
+import { usePreOrdersView } from "./lib/usePreOrdersView";
 import {
   RAIL_ORDER,
   STAGE_META,
@@ -73,6 +67,7 @@ const THERMAL_DOCS = {
   },
 } as const;
 
+type StageTally = Record<PreOrderStage, { count: number; totalCents: number }>;
 type ThermalDocKind = keyof typeof THERMAL_DOCS;
 /** Página pedida ao servidor; o resto vem pelo botão "Carregar mais". */
 const PAGE_SIZE = 50;
@@ -80,12 +75,11 @@ type PreOrdersSummary = {
   total: number;
   totalCents: number;
   byStage?: Partial<Record<PreOrderStage, { count: number; totalCents: number }>>;
-  money?: { openCents: number; dueCents: number; billedCents: number };
+  money?: { openCents: number; dueCents: number };
   cancelledCount?: number;
   items?: ItemTally[];
   itemsOrderCount?: number;
 };
-const RAIL_PREF_KEY = "admin-pre-orders-show-rail";
 const CANCELLED_PREF_KEY = "admin-pre-orders-show-cancelled";
 /** Vários avisos seguidos viram uma recarga só. */
 const REALTIME_DEBOUNCE_MS = 250;
@@ -190,7 +184,6 @@ export default function AdminPreOrdersPage() {
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState<PreOrderStage | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [showRail, setShowRail] = useState(true);
   const [showCancelled, setShowCancelled] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<PreOrder | null>(null);
 
@@ -201,7 +194,16 @@ export default function AdminPreOrdersPage() {
    */
   const [receivingOrder, setReceivingOrder] = useState<PreOrder | null>(null);
   const [converting, setConverting] = useState(false);
-  const [advancing, setAdvancing] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [lastMove, setLastMove] = useState<UndoableMove | null>(null);
+  const dismissMove = useCallback(() => setLastMove(null), []);
+
+  const { view, changeView } = usePreOrdersView(
+    useCallback(
+      () => showToast("Não foi possível salvar a visualização na sua conta. Ela vale só neste navegador.", "warning"),
+      [showToast],
+    ),
+  );
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -222,9 +224,7 @@ export default function AdminPreOrdersPage() {
 
   useEffect(() => {
     try {
-      const rail = window.localStorage.getItem(RAIL_PREF_KEY);
       const cancelled = window.localStorage.getItem(CANCELLED_PREF_KEY);
-      if (rail !== null) setShowRail(rail === "true");
       if (cancelled !== null) setShowCancelled(cancelled === "true");
     } catch {
       // storage indisponível: seguem os padrões
@@ -386,9 +386,6 @@ export default function AdminPreOrdersPage() {
   // Recortes
   // ---------------------------------------------------------------------------
 
-  // Lista já filtrada no servidor (período, busca, etapa, cancelados).
-  const scoped = preOrders;
-  const visible = preOrders;
   const cancelledCount = summary?.cancelledCount ?? 0;
 
   const tally = useMemo(() => {
@@ -401,48 +398,64 @@ export default function AdminPreOrdersPage() {
       if (!showCancelled) result.cancelado = { count: 0, totalCents: 0 };
       return result;
     }
-    for (const preOrder of scoped) {
+    for (const preOrder of preOrders) {
       const stage = stageOf(preOrder);
       result[stage].count += 1;
       result[stage].totalCents += preOrder.totalCents;
     }
     return result;
-  }, [scoped, showCancelled, summary]);
+  }, [preOrders, showCancelled, summary]);
 
   const money = useMemo(() => {
     if (summary?.money) {
       return {
         open: summary.money.openCents,
         due: summary.money.dueCents,
-        billed: summary.money.billedCents,
       };
     }
     let open = 0;
     let due = 0;
-    let billed = 0;
-    for (const preOrder of scoped) {
+    for (const preOrder of preOrders) {
       const stage = stageOf(preOrder);
       if (STAGE_META[stage].open) open += preOrder.totalCents;
       if (stage === "cobrar") due += preOrder.totalCents;
-      if (stage === "faturado") billed += preOrder.totalCents;
     }
-    return { open, due, billed };
-  }, [scoped, summary]);
+    return { open, due };
+  }, [preOrders, summary]);
 
-  const grouped = useMemo(() => {
-    return STAGE_ORDER.map((stage) => {
-      const items = visible.filter((preOrder) => stageOf(preOrder) === stage);
-      if (stage === "aprovacao") {
-        items.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-      }
-      return { stage, items };
-    }).filter((group) => group.items.length > 0);
-  }, [visible]);
+  const groups = useMemo(() => {
+    const byStage = new Map<PreOrderStage, PreOrder[]>();
+    for (const preOrder of preOrders) {
+      const stage = stageOf(preOrder);
+      byStage.set(stage, [...(byStage.get(stage) ?? []), preOrder]);
+    }
+    // Quem espera há mais tempo vem primeiro; entre os cancelados, o que interessa é o mais recente.
+    const createdAt = (preOrder: PreOrder) => new Date(preOrder.createdAt).getTime();
+    return new Map(
+      RAIL_ORDER.map((stage): [PreOrderStage, StageGroup] => {
+        const items = byStage.get(stage) ?? [];
+        items.sort((a, b) => (stage === "cancelado" ? createdAt(b) - createdAt(a) : createdAt(a) - createdAt(b)));
+        // Entre uma recarga e outra o resumo pode estar atrás da lista: nunca mostra menos do que está na tela.
+        return [stage, { stage, items, count: Math.max(tally[stage].count, items.length), totalCents: tally[stage].totalCents }];
+      }),
+    );
+  }, [preOrders, tally]);
 
-  const ordered = useMemo(() => grouped.flatMap((group) => group.items), [grouped]);
+  // A tabela começa pelo que pede ação e pula etapa vazia; o quadro segue o fluxo e mantém as colunas no lugar.
+  const tableGroups = useMemo(
+    () => STAGE_ORDER.map((stage) => groups.get(stage)!).filter((group) => group.items.length > 0),
+    [groups],
+  );
+  const stages = useMemo(
+    () => RAIL_ORDER.filter((stage) => (stage === "cancelado" ? showCancelled : stage !== "faturado" || tally.faturado.count > 0)),
+    [showCancelled, tally.faturado.count],
+  );
+  const boardGroups = useMemo(() => stages.map((stage) => groups.get(stage)!), [groups, stages]);
 
-  const producedCount = summary?.itemsOrderCount ?? visible.length;
-  const itemTally = summary?.items ?? [];
+  const ordered = useMemo(
+    () => (view === "board" ? boardGroups : tableGroups).flatMap((group) => group.items),
+    [boardGroups, tableGroups, view],
+  );
 
   const selected = useMemo(
     () => preOrders.find((preOrder) => preOrder.id === selectedId) ?? null,
@@ -454,9 +467,9 @@ export default function AdminPreOrdersPage() {
    * Terminal: no fim do expediente a fila fecha em série, sem voltar à lista.
    */
   const nextToCharge = useMemo(() => {
-    const queue = ordered.filter((preOrder) => stageOf(preOrder) === "cobrar");
+    const queue = groups.get("cobrar")?.items ?? [];
     return queue.find((preOrder) => preOrder.id !== receivingOrder?.id) ?? null;
-  }, [ordered, receivingOrder?.id]);
+  }, [groups, receivingOrder?.id]);
 
   const nextInQueue: NextInQueue | null = useMemo(
     () =>
@@ -475,16 +488,10 @@ export default function AdminPreOrdersPage() {
     if (stageFilter === "aprovacao" && tally.aprovacao.count === 0) setStageFilter(null);
   }, [stageFilter, tally.aprovacao.count]);
 
-  // Mantém sempre um pedido em foco, sem escolher um que o filtro escondeu.
+  // O pedido aberto saiu da lista (virou venda, foi excluído, o filtro o escondeu): o painel fecha.
   useEffect(() => {
-    if (ordered.length === 0) {
-      if (selectedId !== null) setSelectedId(null);
-      return;
-    }
-    if (!selectedId || !ordered.some((preOrder) => preOrder.id === selectedId)) {
-      setSelectedId(ordered[0].id);
-    }
-  }, [ordered, selectedId]);
+    if (selectedId && !loading && !preOrders.some((preOrder) => preOrder.id === selectedId)) setSelectedId(null);
+  }, [loading, preOrders, selectedId]);
 
   // ---------------------------------------------------------------------------
   // Teclado
@@ -501,7 +508,14 @@ export default function AdminPreOrdersPage() {
         return;
       }
 
-      if (typing || receivingOrder) return;
+      // defaultPrevented: um diálogo aberto por cima já usou a tecla
+      if (typing || receivingOrder || event.defaultPrevented) return;
+
+      if (event.key === "Escape" && selectedId) {
+        event.preventDefault();
+        setSelectedId(null);
+        return;
+      }
 
       // Rede de segurança: se o navegador recusar a tela cheia, o Esc do
       // próprio navegador não dispara e o Esc daqui é a única saída.
@@ -512,12 +526,15 @@ export default function AdminPreOrdersPage() {
       }
 
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        if (ordered.length === 0) return;
-        event.preventDefault();
+        // Com o painel fechado, ou com o foco num menu ou diálogo, as setas são de quem está com o foco.
         const index = ordered.findIndex((preOrder) => preOrder.id === selectedId);
+        if (index < 0 || target?.closest('[role="dialog"], [role="menu"]')) return;
+        event.preventDefault();
         const next = event.key === "ArrowDown" ? index + 1 : index - 1;
         const clamped = Math.max(0, Math.min(ordered.length - 1, next));
-        setSelectedId(ordered[clamped].id);
+        const nextId = ordered[clamped].id;
+        setSelectedId(nextId);
+        document.querySelector(`[data-order="${CSS.escape(nextId)}"]`)?.scrollIntoView({ block: "center", inline: "nearest" });
       }
     };
 
@@ -652,16 +669,20 @@ export default function AdminPreOrdersPage() {
   // Ações
   // ---------------------------------------------------------------------------
 
-  const advanceStatus = useCallback(
-    async (nextStatus: string) => {
-      if (!selected) return;
-      setAdvancing(true);
+  /**
+   * Muda a etapa. `undoFrom` é o caminho de volta do botão Desfazer: o servidor só desfaz se o pedido ainda
+   * estiver na etapa que o clique deixou, e não manda outra mensagem ao cliente.
+   */
+  const changeStatus = useCallback(
+    async (preOrder: PreOrder, nextStatus: string, undoFrom?: string) => {
+      setBusyId(preOrder.id);
+      setLastMove(null);
 
       try {
-        const response = await fetch(`/api/pre-orders/${selected.id}/delivery`, {
+        const response = await fetch(`/api/pre-orders/${preOrder.id}/delivery`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status: nextStatus }),
+          body: JSON.stringify({ status: nextStatus, ...(undoFrom ? { undoFrom } : {}) }),
         });
 
         if (!response.ok) {
@@ -669,7 +690,7 @@ export default function AdminPreOrdersPage() {
             response,
             "Não foi possível mudar a etapa. Verifique a conexão e tente de novo.",
           );
-          if (failure.awaiting) {
+          if (response.status === 409) {
             // Outro operador (ou a rede) deixou a tela desatualizada: mostra o motivo e se atualiza.
             showToast(failure.message, "warning");
             await loadPreOrders({ silent: true });
@@ -680,17 +701,33 @@ export default function AdminPreOrdersPage() {
 
         const updated = await response.json().catch(() => null);
         await loadPreOrders({ silent: true });
-        showToast(`Pedido movido para "${STAGE_META[stageOf({ deliveryStatus: nextStatus })].label}".`, "success");
+
+        const stageLabel = STAGE_META[stageOf({ deliveryStatus: nextStatus })].label;
+        const previous = preOrder.deliveryStatus;
+        const name = preOrder.customer?.name ?? "Venda avulsa";
+        if (undoFrom) {
+          setLastMove({ key: Date.now(), message: `${name} voltou para "${stageLabel}"` });
+        } else if (previous && previous !== "cancelled" && nextStatus !== "cancelled") {
+          setLastMove({
+            key: Date.now(),
+            message: `${name} foi para "${stageLabel}"`,
+            undo: () => void changeStatusRef.current(preOrder, previous, nextStatus),
+          });
+        } else {
+          showToast(`Pedido movido para "${stageLabel}".`, "success");
+        }
         toastCustomerNotice(updated?.customerNotice, showToast, "A etapa foi alterada");
       } catch (error) {
         console.error(error);
         showToast(error instanceof Error ? error.message : "Não foi possível mudar a etapa.", "error");
       } finally {
-        setAdvancing(false);
+        setBusyId(null);
       }
     },
-    [loadPreOrders, selected, showToast],
+    [loadPreOrders, showToast],
   );
+  const changeStatusRef = useRef(changeStatus);
+  changeStatusRef.current = changeStatus;
 
   /** Liga ou desliga o aviso ao cliente pelo WhatsApp neste pedido. Devolve se gravou. */
   const changeNotify = useCallback(
@@ -783,6 +820,30 @@ export default function AdminPreOrdersPage() {
     void loadPreOrders({ silent: true });
   }, [loadPreOrders]);
 
+  /** Reabrir pede confirmação; as demais etapas andam na hora e têm o Desfazer. */
+  const advance = useCallback(
+    (preOrder: PreOrder, nextStatus: string) => {
+      if (stageOf(preOrder) === "cancelado" && nextStatus === "pending") setCancelTarget(preOrder);
+      else void changeStatus(preOrder, nextStatus);
+    },
+    [changeStatus],
+  );
+
+  const openNewOrder = useCallback(() => {
+    setEditingId(null);
+    setFormOpen(true);
+  }, []);
+
+  const handlers: OrderHandlers = {
+    now,
+    selectedId,
+    busyId,
+    onOpen: (preOrder) => setSelectedId(preOrder.id),
+    onAdvance: advance,
+    onReceive: setReceivingOrder,
+    onResponded: handleResponded,
+  };
+
   const confirmDelete = useCallback(async () => {
     if (!deleteId) return;
     setDeleting(true);
@@ -817,54 +878,47 @@ export default function AdminPreOrdersPage() {
   // Render
   // ---------------------------------------------------------------------------
 
-  const truncated = total > preOrders.length;
-
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 p-3 max-lg:overflow-y-auto max-lg:[&>*]:shrink-0">
-      <header className="flex flex-wrap items-center gap-2">
-        <span className="hidden h-9 w-9 flex-none items-center justify-center rounded-lg bg-primary/10 text-primary sm:flex">
-          <ShoppingCart className="h-5 w-5" />
-        </span>
-        <div className="min-w-[132px] flex-none">
-          <h1 className="truncate text-lg font-semibold leading-tight text-[color:var(--foreground)]">Pré-Pedidos</h1>
-          <p className="truncate text-xs text-[color:var(--muted-foreground)]">
-            {loading
-              ? "Carregando…"
-              : truncated
-                ? `${preOrders.length} de ${total} pedidos`
-                : `${total} pedido${total !== 1 ? "s" : ""}`}
-            {lastLoadedAt && ` · ${lastLoadedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`}
-          </p>
+    <div className="@container h-full min-h-0">
+    <div className="flex h-full min-h-0 flex-col gap-2 p-2.5">
+      {/* Uma linha só enquanto couber; em área estreita, busca e valores descem juntos para a segunda. */}
+      <header className="flex flex-none flex-wrap items-center gap-2">
+        <h1 className="mr-auto flex-none text-lg font-bold tracking-tight text-[color:var(--foreground)] @[880px]:mr-0">Pré-Pedidos</h1>
+
+        <div
+          role="group"
+          aria-label="Período"
+          className="flex shrink-0 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] p-0.5"
+        >
+          {RANGES.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setRange(item.key)}
+              aria-pressed={range === item.key}
+              className={cn(
+                "h-[34px] whitespace-nowrap rounded-md px-2 text-xs font-semibold transition-colors",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ring)]",
+                range === item.key
+                  ? "bg-primary text-white"
+                  : "text-[color:var(--muted-foreground-strong)] hover:text-[color:var(--foreground)]",
+              )}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
 
-        <MoneyBoard openCents={money.open} dueCents={money.due} compact />
+        <ViewSwitch
+          view={view}
+          onChange={(next) => {
+            // O quadro já mostra todas as etapas: o filtro da tabela não tem como aparecer nele.
+            if (next === "board") setStageFilter(null);
+            changeView(next);
+          }}
+        />
 
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 xl:w-auto xl:flex-1 xl:flex-nowrap xl:justify-end">
-          <div
-            role="group"
-            aria-label="Período"
-            className="flex shrink-0 rounded-lg border border-[color:var(--border)] bg-[color:var(--card)] p-0.5"
-          >
-            {RANGES.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setRange(item.key)}
-                aria-pressed={range === item.key}
-                className={cn(
-                  "whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--ring)]",
-                  range === item.key
-                    ? "bg-primary text-white"
-                    : "text-[color:var(--muted-foreground)] hover:text-[color:var(--foreground)]",
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="order-first w-full min-w-0 md:order-none md:w-48 md:min-w-[150px] md:shrink xl:w-56">
+        <div className="order-1 flex w-full items-center gap-3 @[880px]:order-none @[880px]:w-auto @[880px]:flex-1">
           <Input
             ref={searchRef}
             value={search}
@@ -881,52 +935,35 @@ export default function AdminPreOrdersPage() {
               ) : undefined
             }
           />
-          </div>
-
-          <Button
-            onClick={() => {
-              setEditingId(null);
-              setFormOpen(true);
-            }}
-            leftIcon={<Plus className="h-4 w-4" />}
-            className="shrink-0"
-          >
-            <span className="max-sm:hidden">Novo pré-pedido</span>
-            <span className="sm:hidden">Novo</span>
-          </Button>
-
-          <ViewSettings
-            showRail={showRail}
-            onShowRailChange={(value) => {
-              setShowRail(value);
-              persist(RAIL_PREF_KEY, value);
-            }}
-            showCancelled={showCancelled}
-            onShowCancelledChange={(value) => {
-              setShowCancelled(value);
-              persist(CANCELLED_PREF_KEY, value);
-            }}
-            cancelledCount={cancelledCount}
-          />
-
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={toggleImmersive}
-            aria-pressed={immersive}
-            title={immersive ? "Sair da tela cheia (Esc)" : "Tela cheia"}
-            aria-label={immersive ? "Sair da tela cheia" : "Tela cheia"}
-            className="h-10 w-10 shrink-0"
-          >
-            {immersive ? <Minimize2 className="h-[18px] w-[18px]" /> : <Maximize2 className="h-[18px] w-[18px]" />}
-          </Button>
+          <dl className="flex flex-none gap-3.5 px-0.5">
+            <Money label="Em aberto" cents={money.open} />
+            <Money label="A cobrar" cents={money.due} color="var(--state-cobrar-fg)" />
+          </dl>
         </div>
+
+        <ProductionPopover items={summary?.items ?? []} orderCount={summary?.itemsOrderCount ?? 0} />
+
+        <Button onClick={openNewOrder} leftIcon={<Plus className="h-4 w-4" />} aria-label="Novo pré-pedido" className="shrink-0 px-3">
+          Novo
+        </Button>
+
+        <ViewSettings
+          fullScreen={immersive}
+          onFullScreenChange={toggleImmersive}
+          showCancelled={showCancelled}
+          onShowCancelledChange={(value) => {
+            setShowCancelled(value);
+            if (!value && stageFilter === "cancelado") setStageFilter(null);
+            persist(CANCELLED_PREF_KEY, value);
+          }}
+          cancelledCount={cancelledCount}
+        />
       </header>
 
       {staleError && (
         <p
           role="status"
-          className="flex items-center gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-[13px] text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200"
+          className="flex flex-none items-center gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-[13px] text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200"
         >
           <WifiOff className="h-4 w-4 flex-none" />
           Sem conexão com o servidor. Mostrando os dados de{" "}
@@ -937,35 +974,40 @@ export default function AdminPreOrdersPage() {
         </p>
       )}
 
-      {showRail && (
-        <DayRail
-          tally={tally}
-          activeStage={stageFilter}
-          onStageChange={setStageFilter}
-          billedCents={money.billed}
-          items={itemTally}
-          itemsOrderCount={producedCount}
-          itemsNotAccepted={stageFilter === "aprovacao"}
-          compact
-        />
+      {view === "table" && (
+        <div role="group" aria-label="Filtrar por etapa" className="scroll-slim flex flex-none gap-1.5 overflow-x-auto">
+          <StageChip
+            label="Todos"
+            count={stages.reduce((sum, stage) => sum + tally[stage].count, 0)}
+            active={stageFilter === null}
+            onClick={() => setStageFilter(null)}
+          />
+          {stages.map((stage) => (
+            <StageChip
+              key={stage}
+              label={STAGE_META[stage].railLabel}
+              color={`var(--state-${STAGE_META[stage].token})`}
+              count={tally[stage].count}
+              active={stageFilter === stage}
+              onClick={() => setStageFilter(stageFilter === stage ? null : stage)}
+            />
+          ))}
+        </div>
       )}
 
-      {/* Lista + dossiê + comanda fixa; cada área rola por dentro e nenhuma
-          coluna nasce estreita demais para nome/valor em notebook 720p. */}
-      <div
-        className={cn(
-          "grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-xl border border-[color:var(--border)] bg-[color:var(--card)] shadow-card max-lg:flex-none",
-          // Com o menu lateral aberto, três colunas só cabem a partir de xl; em tela cheia, já em lg.
-          immersive
-            ? "lg:grid-cols-[300px_minmax(0,1fr)_340px]"
-            : "lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_340px]",
-        )}
-      >
-        <div className="scroll-slim flex min-h-0 flex-col overflow-y-auto border-[color:var(--border)] max-lg:max-h-[60vh] lg:border-r">
+      <div className="relative min-h-0 flex-1">
+        <div
+          className={cn(
+            "flex h-full min-h-0 flex-col",
+            (view === "table" || ordered.length === 0) &&
+              "overflow-hidden rounded-xl border border-[color:var(--border)] bg-[color:var(--card)]",
+          )}
+        >
+        <div className={cn("min-h-0 flex-1", view === "table" && "scroll-slim overflow-y-auto")}>
           {loading && preOrders.length === 0 ? (
             <ListSkeleton />
           ) : ordered.length === 0 ? (
-            <div className="flex flex-1 items-start justify-center pt-16">
+            <div className="flex items-start justify-center pt-12">
               {search || stageFilter ? (
                 <EmptyState
                   size="sm"
@@ -992,71 +1034,44 @@ export default function AdminPreOrdersPage() {
                   variant="orders"
                   title="Nenhum pré-pedido no período"
                   description="Os pedidos anotados aparecem aqui, agrupados por etapa."
-                  action={{
-                    label: "Novo pré-pedido",
-                    onClick: () => {
-                      setEditingId(null);
-                      setFormOpen(true);
-                    },
-                  }}
+                  action={{ label: "Novo pré-pedido", onClick: openNewOrder }}
                 />
               )}
             </div>
           ) : (
-            grouped.map((group) => {
-              const meta = STAGE_META[group.stage];
-              const sum = tally[group.stage].totalCents;
-              const groupCount = tally[group.stage].count;
-
-              return (
-                <section key={group.stage}>
-                  <h2 className="flex items-center justify-between gap-2 border-b border-[color:var(--border)] bg-[color:var(--muted)] px-3.5 py-2 text-[10.5px] font-bold uppercase tracking-[0.09em] text-[color:var(--muted-foreground-strong)]">
-                    <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-                      <span
-                        aria-hidden="true"
-                        className="h-1.5 w-1.5 rounded-full"
-                        style={{ background: `var(--state-${meta.token})` }}
-                      />
-                      {meta.label} · {groupCount}
-                    </span>
-                    <span className="flex-none tabular-nums">{formatCurrency(sum)}</span>
-                  </h2>
-                  {group.items.map((preOrder) => (
-                    <PreOrderRow
-                      key={preOrder.id}
-                      preOrder={preOrder}
-                      selected={preOrder.id === selectedId}
-                      now={now}
-                      onSelect={(next) => setSelectedId(next.id)}
-                      onResponded={handleResponded}
-                    />
-                  ))}
-                </section>
-              );
-            })
+            view === "board" ? (
+              <StageBoard groups={boardGroups} handlers={handlers} />
+            ) : (
+              <StageTable groups={tableGroups} handlers={handlers} />
+            )
           )}
+        </div>
 
           {hasNext && (
-            <div className="flex items-center gap-2 border-t border-[color:var(--border)] px-3.5 py-3">
+            <div className="flex flex-none items-center gap-2.5 px-3 py-1.5">
               <Button variant="outline" size="sm" loading={loadingMore} onClick={() => void loadMore()}>
                 Carregar mais
               </Button>
-              <span className="text-[11.5px] tabular-nums text-[color:var(--muted-foreground)]">
-                {preOrders.length} de {total}
+              <span className="text-xs tabular-nums text-[color:var(--muted-foreground-strong)]">
+                {preOrders.length} de {total} pedidos na tela
               </span>
             </div>
           )}
         </div>
 
-        <div className="min-h-0 min-w-0">
-        {selected ? (
+        {selected && (
+          <aside
+            aria-label="Pedido aberto"
+            className="absolute inset-y-0 right-0 z-20 w-full overflow-hidden rounded-xl border border-[color:var(--border-dark)] bg-[color:var(--card)] shadow-xl sm:w-[440px]"
+          >
           <PreOrderDossier
             key={selected.id}
             preOrder={selected}
             now={now}
-            advancing={advancing}
+            advancing={busyId === selected.id}
+            onClose={() => setSelectedId(null)}
             onStartReceive={() => setReceivingOrder(selected)}
-            onAdvance={advanceStatus}
+            onAdvance={(nextStatus) => advance(selected, nextStatus)}
             onPrint={() => printTicket(selected.id)}
             onEdit={() => {
               setEditingId(selected.id);
@@ -1068,43 +1083,21 @@ export default function AdminPreOrdersPage() {
             onResponded={handleResponded}
             onNotifyChange={changeNotify}
           />
-        ) : (
-          <div className="hidden h-full items-start justify-center bg-[color:var(--background)] pt-16 lg:flex">
-            <EmptyState
-              size="sm"
-              variant="default"
-              icon={MousePointerClick}
-              title="Escolha um pedido na lista"
-              description="Aqui aparecem os dados do cliente, o histórico e as ações do pedido."
-            />
-          </div>
+          </aside>
         )}
-
-        </div>
-
-        <TicketColumn
-          preOrder={selected}
-          onPrint={() => selected && printTicket(selected.id)}
-          className={immersive ? undefined : "lg:max-xl:hidden"}
-        />
       </div>
+
+      <UndoBar move={lastMove} onDismiss={dismissMove} />
 
       <ReceiveTerminal
         preOrder={receivingOrder}
         open={receivingOrder !== null}
-        onOpenChange={(open) => {
-          if (open) return;
-          setReceivingOrder(null);
-          // Depois de converter, o pedido não existe mais: sem isso a lista
-          // ficaria com a seleção apontando para um id que sumiu.
-          if (!preOrders.some((preOrder) => preOrder.id === receivingOrder?.id)) setSelectedId(null);
-        }}
+        onOpenChange={(open) => !open && setReceivingOrder(null)}
         submitting={converting}
         onConfirm={confirmReceive}
         next={nextInQueue}
         onNext={() => {
           if (!nextToCharge) return;
-          setSelectedId(nextToCharge.id);
           setReceivingOrder(nextToCharge);
         }}
         onPrintReceipt={(orderId) => printThermal("receipt", orderId)}
@@ -1116,8 +1109,8 @@ export default function AdminPreOrdersPage() {
         preOrderId={editingId || undefined}
         onSaved={async ({ id, print }) => {
           const refreshed = await loadPreOrders({ silent: true });
-          // O pedido recém-salvo já entra selecionado: o operador vê a comanda
-          // que acabou de escrever sem precisar procurá-la na lista.
+          // O pedido recém-salvo já abre no painel: o operador confere o
+          // que acabou de escrever sem precisar procurá-lo.
           if (id && refreshed?.some((preOrder) => preOrder.id === id)) setSelectedId(id);
           if (id && print) printTicket(id);
         }}
@@ -1134,12 +1127,12 @@ export default function AdminPreOrdersPage() {
         }
         confirmText={stageOf(cancelTarget ?? {}) === "cancelado" ? "Reabrir" : "Cancelar pedido"}
         cancelText="Voltar"
-        isLoading={advancing}
+        isLoading={busyId !== null}
         onConfirm={async () => {
           const target = cancelTarget;
           if (!target) return;
           setCancelTarget(null);
-          await advanceStatus(stageOf(target) === "cancelado" ? "pending" : "cancelled");
+          await changeStatus(target, stageOf(target) === "cancelado" ? "pending" : "cancelled");
         }}
       />
 
@@ -1177,6 +1170,39 @@ export default function AdminPreOrdersPage() {
         </div>
       )}
     </div>
+    </div>
+  );
+}
+
+function Money({ label, cents, color }: { label: string; cents: number; color?: string }) {
+  return (
+    <div className="whitespace-nowrap">
+      <dt className="text-[11.5px] leading-4 text-[color:var(--muted-foreground-strong)]">{label}</dt>
+      <dd className="text-sm font-bold leading-[17px] tabular-nums" style={{ color: color ?? "var(--foreground)" }}>
+        {formatCurrency(cents)}
+      </dd>
+    </div>
+  );
+}
+
+function StageChip({ label, count, color, active, onClick }: { label: string; count: number; color?: string; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "flex h-[34px] flex-none items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-[13px] font-medium transition-colors",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--ring)]",
+        active
+          ? "border-transparent bg-[color:var(--foreground)] text-[color:var(--background)]"
+          : "border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--foreground)] hover:bg-[color:var(--muted)]",
+      )}
+    >
+      {color && <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: color }} />}
+      {label}
+      <span className="font-bold tabular-nums">{count}</span>
+    </button>
   );
 }
 

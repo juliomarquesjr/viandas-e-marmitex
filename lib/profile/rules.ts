@@ -22,6 +22,11 @@ export interface Theme {
   accent: ThemeAccent;
 }
 
+/** Como a tela Pré-Pedidos mostra os pedidos: tabela separada por etapa ou quadro com uma coluna por etapa. */
+export const PRE_ORDERS_VIEWS = ['table', 'board'] as const;
+export type PreOrdersView = (typeof PRE_ORDERS_VIEWS)[number];
+export const isPreOrdersView = (value: unknown): value is PreOrdersView => PRE_ORDERS_VIEWS.some((view) => view === value);
+
 // --- Avisos ---
 
 export type AlertChannel = 'sound' | 'whatsapp' | 'email';
@@ -77,6 +82,8 @@ export interface ProfileDTO {
   homePage: string;
   /** null = nunca escolheu. */
   theme: Theme | null;
+  /** null = nunca escolheu. */
+  preOrdersView: PreOrdersView | null;
   alerts: AlertPreferences;
   lastLoginAt: string | null;
   memberSince: string;
@@ -84,7 +91,7 @@ export interface ProfileDTO {
   channels: { whatsapp: boolean; email: boolean };
 }
 
-export type ProfileChanges = Partial<Pick<ProfileDTO, 'displayName' | 'phone' | 'jobTitle' | 'homePage' | 'alerts'> & { theme: Theme }>;
+export type ProfileChanges = Partial<Pick<ProfileDTO, 'displayName' | 'phone' | 'jobTitle' | 'homePage' | 'alerts'> & { theme: Theme; preOrdersView: PreOrdersView }>;
 
 const TEXT_MAX = 40;
 
@@ -94,7 +101,7 @@ export function parseChanges(body: unknown, role: string) {
   const input = body as Record<string, unknown>;
   const data: {
     displayName?: string | null; phone?: string | null; jobTitle?: string | null; homePage?: string;
-    themeMode?: ThemeMode; themeAccent?: ThemeAccent; alerts?: AlertPreferences;
+    themeMode?: ThemeMode; themeAccent?: ThemeAccent; preOrdersView?: PreOrdersView; alerts?: AlertPreferences;
   } = {};
 
   for (const key of ['displayName', 'jobTitle'] as const) {
@@ -117,6 +124,10 @@ export function parseChanges(body: unknown, role: string) {
     if (!theme || !THEME_MODES.includes(theme.mode!) || !THEME_ACCENTS.includes(theme.accent!)) return { error: 'Tema inválido.' };
     data.themeMode = theme.mode;
     data.themeAccent = theme.accent;
+  }
+  if (input.preOrdersView !== undefined) {
+    if (!isPreOrdersView(input.preOrdersView)) return { error: 'Visualização inválida.' };
+    data.preOrdersView = input.preOrdersView;
   }
   if (input.alerts !== undefined) data.alerts = parseAlerts(input.alerts);
   return { data };
