@@ -326,7 +326,7 @@ export function ExpenseFormDialog({
                       <SelectTrigger className={`pl-9 ${err("typeId")}`}>
                         <SelectValue placeholder="Selecione o tipo" />
                       </SelectTrigger>
-                      <SelectContent className="z-[9999] bg-white border border-slate-200 shadow-lg" position="popper" side="bottom" align="start">
+                      <SelectContent>
                         {expenseTypes.map((t) => (
                           <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
                         ))}
@@ -356,7 +356,7 @@ export function ExpenseFormDialog({
                       <SelectTrigger className={`pl-9 ${err("supplierTypeId")}`}>
                         <SelectValue placeholder="Selecione o fornecedor" />
                       </SelectTrigger>
-                      <SelectContent className="z-[9999] bg-white border border-slate-200 shadow-lg" position="popper" side="bottom" align="start">
+                      <SelectContent>
                         {supplierTypes.map((t) => (
                           <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
                         ))}
@@ -390,7 +390,7 @@ export function ExpenseFormDialog({
                     <SelectTrigger className={`pl-9 ${err("paymentMethodId")}`}>
                       <SelectValue placeholder="Selecione a forma de pagamento" />
                     </SelectTrigger>
-                    <SelectContent className="z-[9999] bg-white border border-slate-200 shadow-lg" position="popper" side="bottom" align="start">
+                    <SelectContent>
                       {paymentMethods.filter((m) => m.active).map((m) => (
                         <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>
                       ))}

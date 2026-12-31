@@ -133,7 +133,7 @@ export function UserFilterBar({
           />
         </div>
 
-        <div className="space-y-1.5 shrink-0 w-full sm:w-[160px]">
+        <div className="space-y-1.5 shrink-0 w-full sm:w-[180px]">
           <Label className="text-xs font-medium uppercase tracking-wide text-[color:var(--muted-foreground)]">
             Perfil
           </Label>
@@ -142,15 +142,10 @@ export function UserFilterBar({
               value={roleFilter}
               onValueChange={(value) => onRoleChange(value as "all" | "admin" | "pdv")}
             >
-              <SelectTrigger className="border-[color:var(--border)] bg-[color:var(--card)] pl-9 text-[color:var(--foreground)] hover:border-[color:var(--border-dark)]">
+              <SelectTrigger className="pl-9">
                 <SelectValue placeholder="Todos" />
               </SelectTrigger>
-              <SelectContent
-                className="z-[9999] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--foreground)] shadow-lg"
-                position="popper"
-                side="bottom"
-                align="start"
-              >
+              <SelectContent>
                 <SelectItem value="all">Todos os Perfis</SelectItem>
                 <SelectItem value="admin">Administrador</SelectItem>
                 <SelectItem value="pdv">PDV</SelectItem>
@@ -160,7 +155,7 @@ export function UserFilterBar({
           </div>
         </div>
 
-        <div className="space-y-1.5 shrink-0 w-full sm:w-[160px]">
+        <div className="space-y-1.5 shrink-0 w-full sm:w-[180px]">
           <Label className="text-xs font-medium uppercase tracking-wide text-[color:var(--muted-foreground)]">
             Status
           </Label>
@@ -169,15 +164,10 @@ export function UserFilterBar({
               value={statusFilter}
               onValueChange={(value) => onStatusChange(value as "all" | "active" | "inactive")}
             >
-              <SelectTrigger className="border-[color:var(--border)] bg-[color:var(--card)] pl-9 text-[color:var(--foreground)] hover:border-[color:var(--border-dark)]">
+              <SelectTrigger className="pl-9">
                 <SelectValue placeholder="Todos" />
               </SelectTrigger>
-              <SelectContent
-                className="z-[9999] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--foreground)] shadow-lg"
-                position="popper"
-                side="bottom"
-                align="start"
-              >
+              <SelectContent>
                 <SelectItem value="all">Todos os Status</SelectItem>
                 <SelectItem value="active">Ativo</SelectItem>
                 <SelectItem value="inactive">Inativo</SelectItem>

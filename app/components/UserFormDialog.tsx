@@ -395,7 +395,7 @@ export function UserFormDialog({
                       <SelectTrigger className={`pl-9 ${err("role")}`}>
                         <SelectValue placeholder="Selecione o perfil" />
                       </SelectTrigger>
-                      <SelectContent className="z-[9999] bg-white border border-slate-200 shadow-lg" position="popper" side="bottom" align="start">
+                      <SelectContent>
                         <SelectItem value="pdv">PDV</SelectItem>
                         <SelectItem value="admin">Administrador</SelectItem>
                       </SelectContent>

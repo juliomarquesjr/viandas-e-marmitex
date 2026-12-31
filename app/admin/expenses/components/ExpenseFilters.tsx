@@ -66,7 +66,7 @@ export function ExpenseFilters({
               <SelectTrigger className="h-10">
                 <SelectValue placeholder="Todos os tipos" />
               </SelectTrigger>
-              <SelectContent className="z-[9999] bg-white border border-slate-200 shadow-lg" position="popper" side="bottom" align="start">
+              <SelectContent>
                 <SelectItem value="all">Todos os tipos</SelectItem>
                 {expenseTypes.map((t) => (
                   <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
@@ -84,7 +84,7 @@ export function ExpenseFilters({
               <SelectTrigger className="h-10">
                 <SelectValue placeholder="Todos os fornecedores" />
               </SelectTrigger>
-              <SelectContent className="z-[9999] bg-white border border-slate-200 shadow-lg" position="popper" side="bottom" align="start">
+              <SelectContent>
                 <SelectItem value="all">Todos os fornecedores</SelectItem>
                 {supplierTypes.map((t) => (
                   <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
@@ -102,7 +102,7 @@ export function ExpenseFilters({
               <SelectTrigger className="h-10">
                 <SelectValue placeholder="Todas as formas" />
               </SelectTrigger>
-              <SelectContent className="z-[9999] bg-white border border-slate-200 shadow-lg" position="popper" side="bottom" align="start">
+              <SelectContent>
                 <SelectItem value="all">Todas as formas</SelectItem>
                 {paymentMethods.map((m) => (
                   <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>

@@ -144,16 +144,16 @@ export function ProductFilterBar({
           />
         </div>
 
-        <div className="w-full shrink-0 space-y-1.5 sm:w-[160px]">
+        <div className="w-full shrink-0 space-y-1.5 sm:w-[180px]">
           <Label className="text-xs font-medium uppercase tracking-wide text-[color:var(--muted-foreground)]">
             Status
           </Label>
           <div className="relative">
             <Select value={statusFilter} onValueChange={(v) => onStatusChange(v as "all" | "active" | "inactive")}>
-              <SelectTrigger className="border-[color:var(--border)] bg-[color:var(--card)] pl-9 text-[color:var(--foreground)] hover:border-[color:var(--border-dark)]">
+              <SelectTrigger className="pl-9">
                 <SelectValue placeholder="Todos" />
               </SelectTrigger>
-              <SelectContent className="z-[9999] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--foreground)] shadow-lg" position="popper" side="bottom" align="start">
+              <SelectContent>
                 <SelectItem value="all">Todos os Status</SelectItem>
                 <SelectItem value="active">Ativo</SelectItem>
                 <SelectItem value="inactive">Inativo</SelectItem>
@@ -163,16 +163,16 @@ export function ProductFilterBar({
           </div>
         </div>
 
-        <div className="w-full shrink-0 space-y-1.5 sm:w-[160px]">
+        <div className="w-full shrink-0 space-y-1.5 sm:w-[180px]">
           <Label className="text-xs font-medium uppercase tracking-wide text-[color:var(--muted-foreground)]">
             Tipo
           </Label>
           <div className="relative">
             <Select value={typeFilter} onValueChange={(v) => onTypeChange(v as "all" | "sellable" | "addon")}>
-              <SelectTrigger className="border-[color:var(--border)] bg-[color:var(--card)] pl-9 text-[color:var(--foreground)] hover:border-[color:var(--border-dark)]">
+              <SelectTrigger className="pl-9">
                 <SelectValue placeholder="Todos" />
               </SelectTrigger>
-              <SelectContent className="z-[9999] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--foreground)] shadow-lg" position="popper" side="bottom" align="start">
+              <SelectContent>
                 <SelectItem value="all">Todos os Tipos</SelectItem>
                 <SelectItem value="sellable">Venda</SelectItem>
                 <SelectItem value="addon">Adicional</SelectItem>
@@ -189,10 +189,10 @@ export function ProductFilterBar({
             </Label>
             <div className="relative">
               <Select value={categoryFilter} onValueChange={onCategoryChange}>
-                <SelectTrigger className="border-[color:var(--border)] bg-[color:var(--card)] pl-9 text-[color:var(--foreground)] hover:border-[color:var(--border-dark)]">
+                <SelectTrigger className="pl-9">
                   <SelectValue placeholder="Todas" />
                 </SelectTrigger>
-                <SelectContent className="z-[9999] border border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--foreground)] shadow-lg" position="popper" side="bottom" align="start">
+                <SelectContent>
                   <SelectItem value="all">Todas as Categorias</SelectItem>
                   <SelectItem value="none">Sem categoria</SelectItem>
                   {categories.map((cat) => (

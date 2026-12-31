@@ -1,3 +1,4 @@
+import { SelectBox } from "@/app/components/ui/select";
 import Image from "next/image";
 import { Receipt, Package, Wallet, Trash2 } from "lucide-react";
 import { Button } from "../../../../components/ui/button";
@@ -279,16 +280,18 @@ export function PurchaseHistory({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <SelectBox
               value={orderFilter}
-              onChange={(e) => onFilterChange(e.target.value)}
-              className="text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
-            >
-              <option value="all">Todos os Pedidos</option>
-              <option value="current-month">Mês Atual</option>
-              <option value="previous-month">Mês Anterior</option>
-              <option value="custom">Personalizado</option>
-            </select>
+              onValueChange={onFilterChange}
+              options={[
+                { value: "all", label: "Todos os Pedidos" },
+                { value: "current-month", label: "Mês Atual" },
+                { value: "previous-month", label: "Mês Anterior" },
+                { value: "custom", label: "Personalizado" },
+              ]}
+              aria-label="Período dos pedidos"
+              className="h-9 w-[180px] py-1.5"
+            />
 
             {orderFilter === "custom" && (
               <>

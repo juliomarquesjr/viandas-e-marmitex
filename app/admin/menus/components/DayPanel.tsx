@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectBox } from "@/app/components/ui/select";
 import { useToast } from "@/app/components/Toast";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
@@ -386,18 +387,12 @@ export function DayPanel({ day, copyFrom, menus, onDirtyChange, onDay, onFullEdi
                   </label>
                   <label className="block space-y-1.5">
                     <span className="font-bold">Destaque do dia</span>
-                    <select
+                    <SelectBox
                       value={featured}
-                      onChange={(e) => patch({ sections: draft.sections.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i, featured: i.key === e.target.value })) })) })}
-                      className="block min-h-[44px] w-full rounded-lg border border-[color:var(--border-dark)] bg-[color:var(--card)] px-3 text-sm"
-                    >
-                      <option value="">Nenhum</option>
-                      {named.map((i) => (
-                        <option key={i.key} value={i.key}>
-                          {i.name}
-                        </option>
-                      ))}
-                    </select>
+                      onValueChange={(key) => patch({ sections: draft.sections.map((s) => ({ ...s, items: s.items.map((i) => ({ ...i, featured: i.key === key })) })) })}
+                      options={[{ value: "", label: "Nenhum" }, ...named.map((i) => ({ value: i.key, label: i.name }))]}
+                      className="min-h-[44px]"
+                    />
                   </label>
                   <label className="flex min-h-[44px] cursor-pointer items-center gap-3">
                     <input type="checkbox" className="h-5 w-5 flex-none accent-[color:var(--primary)]" checked={draft.showOrderButton} onChange={(e) => patch({ showOrderButton: e.target.checked })} />
