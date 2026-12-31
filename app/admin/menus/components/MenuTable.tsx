@@ -1,8 +1,8 @@
 "use client";
 
 import { Button } from "@/app/components/ui/button";
-import { Copy, Pencil } from "lucide-react";
-import { dayMonth, weekdayShort, type MenuOverview } from "../lib";
+import { Copy, Pencil, Trash2 } from "lucide-react";
+import { dayMonth, longDay, weekdayShort, type MenuOverview } from "../lib";
 import { StatusPill } from "./StatusPill";
 
 export type MenuTab = "recent" | "past" | "drafts";
@@ -16,6 +16,7 @@ interface Props {
   onOpen: (day: string) => void;
   onCopy: (day: string) => void;
   onPublish: (day: string) => void;
+  onDelete: (day: string) => void;
 }
 
 const TABS: { id: MenuTab; label: string }[] = [
@@ -25,7 +26,7 @@ const TABS: { id: MenuTab; label: string }[] = [
 ];
 
 /** Todos os cardápios, do mais novo ao mais antigo, com as ações de cada um. */
-export function MenuTable({ tab, onTab, today, menus, publishing, onOpen, onCopy, onPublish }: Props) {
+export function MenuTable({ tab, onTab, today, menus, publishing, onOpen, onCopy, onPublish, onDelete }: Props) {
   return (
     <section aria-labelledby="menus-all" className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)]">
       <div className="flex flex-wrap items-end justify-between gap-3 px-4 pt-5 sm:px-6">
@@ -100,6 +101,11 @@ export function MenuTable({ tab, onTab, today, menus, publishing, onOpen, onCopy
                           <Copy className="h-4 w-4" aria-hidden="true" />
                           Copiar
                         </Button>
+                        {!published && (
+                          <Button type="button" variant="outline" className="min-h-[40px] w-11 px-0" style={{ color: "var(--state-cobrar-fg)" }} onClick={() => onDelete(m.date)} aria-label={`Excluir o rascunho de ${longDay(m.date)}`} title="Excluir rascunho">
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        )}
                       </div>
                     </td>
                   </tr>

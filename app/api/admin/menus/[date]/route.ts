@@ -38,14 +38,18 @@ export async function PUT(request: Request, { params }: Ctx) {
   }
 }
 
-// DELETE - Apaga o cardápio do dia
-export async function DELETE(_request: Request, { params }: Ctx) {
+// DELETE - Apaga o cardápio do dia. Com ?rascunho=1, só se ele ainda for rascunho (outra pessoa pode ter publicado)
+export async function DELETE(request: Request, { params }: Ctx) {
   const auth = await requireAdmin();
   if ('error' in auth) return auth.error;
   const { date } = await params;
   if (!isValidDay(date)) return NextResponse.json({ error: 'Data inválida' }, { status: 400 });
   try {
-    await deleteMenu(date);
+    const onlyDraft = new URL(request.url).searchParams.get('rascunho') === '1';
+    const deleted = await deleteMenu(date, onlyDraft);
+    if (!deleted && onlyDraft && (await getMenu(date))) {
+      return NextResponse.json({ error: 'Este cardápio já foi publicado e não é mais rascunho.' }, { status: 409 });
+    }
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error('Error deleting menu:', error);

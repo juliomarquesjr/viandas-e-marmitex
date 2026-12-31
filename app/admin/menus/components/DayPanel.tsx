@@ -5,8 +5,8 @@ import { SelectBox } from "@/app/components/ui/select";
 import { useToast } from "@/app/components/Toast";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
-import { frequentItems, MENU_LIMITS } from "@/lib/daily-menu";
-import { AlertCircle, Check, ChevronDown, Plus, Star, X } from "lucide-react";
+import { frequentItems, MENU_LIMITS, usualSections, withMissingSections } from "@/lib/daily-menu";
+import { AlertCircle, Check, ChevronDown, Plus, Star, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
@@ -40,15 +40,22 @@ interface Props {
   onFullEditor: () => void;
   onClose: () => void;
   onSaved: () => void;
+  onDelete: () => void;
 }
 
 const SOURCES_SHOWN = 3;
 const SOURCES_MAX = 15;
 
-/** Em branco, mas com as seções que a casa já usa (a última feita), para só preencher os pratos. */
+/** Em branco, mas com as seções que a casa já usa, para só preencher os pratos. */
 function starterDraft(menus: MenuOverview[]): Draft {
-  const names = menus.find((m) => m.sections.length > 0)?.sections.map((s) => s.name) ?? ["Pratos principais", "Acompanhamentos"];
-  return { ...emptyDraft(), sections: names.map((name) => blankSection(name)) };
+  return { ...emptyDraft(), sections: usualSections(menus).map((name) => blankSection(name)) };
+}
+
+/** O cardápio salvo, com as seções de costume que ficaram sem itens à mostra para completar. */
+function savedDraft(menu: MenuDTO, menus: MenuOverview[]): Draft {
+  const draft = toDraft(menu);
+  const usual = usualSections(menus.filter((m) => m.date !== menu.date));
+  return { ...draft, sections: withMissingSections(draft.sections, usual, blankSection) };
 }
 
 /** Junta os itens novos à seção, sem repetir nome nem passar do limite. */
@@ -64,7 +71,7 @@ function withItems(section: DraftSection, names: string[]): DraftSection {
 }
 
 /** Monta ou edita o cardápio de um dia sem sair da tela: parte de um pronto, toca nos pratos já usados e publica. */
-export function DayPanel({ day, copyFrom, menus, onDirtyChange, onDay, onFullEditor, onClose, onSaved }: Props) {
+export function DayPanel({ day, copyFrom, menus, onDirtyChange, onDay, onFullEditor, onClose, onSaved, onDelete }: Props) {
   const { showToast } = useToast();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState("");
@@ -74,6 +81,8 @@ export function DayPanel({ day, copyFrom, menus, onDirtyChange, onDay, onFullEdi
   const [saving, setSaving] = useState<Draft["status"] | null>(null);
   /** O que está escrito em cada campo e ainda não virou item. */
   const [typed, setTyped] = useState<Record<string, string>>({});
+  /** Item sendo corrigido no lugar, com o nome que tinha (Esc volta a ele). */
+  const [editing, setEditing] = useState<{ key: string; before: string } | null>(null);
   const [source, setSource] = useState<string | null>(null);
   const [undo, setUndo] = useState<Draft | null>(null);
   const [allSources, setAllSources] = useState(false);
@@ -89,6 +98,7 @@ export function DayPanel({ day, copyFrom, menus, onDirtyChange, onDay, onFullEdi
     setError(null);
     setLoadFailed(false);
     setTyped({});
+    setEditing(null);
     setUndo(null);
     setSource(null);
     const [current, copied] = await Promise.all([
@@ -101,7 +111,7 @@ export function DayPanel({ day, copyFrom, menus, onDirtyChange, onDay, onFullEdi
       setLoadFailed(true);
       return;
     }
-    const base = current.data.menu ? toDraft(current.data.menu) : starterDraft(menusRef.current);
+    const base = current.data.menu ? savedDraft(current.data.menu, menusRef.current) : starterDraft(menusRef.current);
     setBaseline(fingerprint(base));
     setExists(Boolean(current.data.menu));
     if (copied?.ok && copied.data.menu) {
@@ -147,6 +157,14 @@ export function DayPanel({ day, copyFrom, menus, onDirtyChange, onDay, onFullEdi
     setTyped((t) => ({ ...t, [key]: "" }));
   };
 
+  const rename = (section: string, item: string, name: string) =>
+    patchSection(section, (s) => ({ ...s, items: s.items.map((i) => (i.key === item ? { ...i, name } : i)) }));
+  /** Termina a correção; apagar o nome inteiro tira o item. */
+  const endRename = (section: string) => {
+    patchSection(section, (s) => withItems(s, []));
+    setEditing(null);
+  };
+
   const startFrom = async (from: string) => {
     const id = ++request.current;
     setError(null);
@@ -166,7 +184,9 @@ export function DayPanel({ day, copyFrom, menus, onDirtyChange, onDay, onFullEdi
   const save = async (status: Draft["status"]) => {
     if (!draft || saving) return;
     // o que ficou escrito no campo, sem Enter, também entra
-    const ready: Draft = { ...draft, status, sections: draft.sections.map((s) => withItems(s, [typed[s.key] ?? ""])) };
+    const unpublishing = status === "draft" && exists && draft.status === "published";
+    // tirado do ar, o aviso é desmarcado: publicar de novo não deve avisar o cliente outra vez sem querer
+    const ready: Draft = { ...draft, status, notifyCustomers: draft.notifyCustomers && !unpublishing, sections: draft.sections.map((s) => withItems(s, [typed[s.key] ?? ""])) };
     if (status === "published" && filledItems(ready) === 0) {
       setError("Para publicar, coloque pelo menos um item no cardápio.");
       return;
@@ -287,7 +307,7 @@ export function DayPanel({ day, copyFrom, menus, onDirtyChange, onDay, onFullEdi
               )}
 
               {draft.sections.map((section) => {
-                const items = section.items.filter((i) => i.name.trim());
+                const items = section.items.filter((i) => i.name.trim() || i.key === editing?.key);
                 const inputId = `menu-panel-${section.key}`;
                 const suggestions = frequentItems(menus, section.name, items.map((i) => i.name));
                 return (
@@ -298,10 +318,41 @@ export function DayPanel({ day, copyFrom, menus, onDirtyChange, onDay, onFullEdi
                         {items.map((item) => (
                           <li key={item.key} className="flex min-w-0 max-w-full items-center rounded-lg bg-[color:var(--muted)] pl-3 text-[15px] font-bold">
                             {item.featured && <Star className="mr-1.5 h-3.5 w-3.5 flex-none fill-current" aria-label="Destaque do dia" />}
-                            <span className="min-w-0 break-words py-2">{item.name}</span>
+                            {editing?.key === item.key ? (
+                              <Input
+                                autoFocus
+                                value={item.name}
+                                maxLength={MENU_LIMITS.ITEM_NAME}
+                                autoComplete="off"
+                                enterKeyHint="done"
+                                aria-label={`Corrigir ${editing.before}`}
+                                className="my-1 min-h-[36px] w-[220px] max-w-full text-[15px]"
+                                onChange={(e) => rename(section.key, item.key, e.target.value)}
+                                onBlur={() => endRename(section.key)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Escape") rename(section.key, item.key, editing.before);
+                                  else if (e.key !== "Enter") return;
+                                  e.preventDefault(); // Esc aqui só desfaz a correção, não fecha o painel
+                                  const id = `menu-item-${item.key}`;
+                                  e.currentTarget.blur();
+                                  requestAnimationFrame(() => document.getElementById(id)?.focus());
+                                }}
+                              />
+                            ) : (
+                              <button
+                                id={`menu-item-${item.key}`}
+                                type="button"
+                                title="Toque para corrigir"
+                                aria-label={`${item.name}: corrigir`}
+                                className="min-h-[44px] min-w-0 cursor-text break-words rounded py-2 text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                onClick={() => setEditing({ key: item.key, before: item.name })}
+                              >
+                                {item.name}
+                              </button>
+                            )}
                             <button
                               type="button"
-                              aria-label={`Tirar ${item.name}`}
+                              aria-label={`Tirar ${item.name || "item"}`}
                               className="flex h-11 w-10 flex-none items-center justify-center rounded-lg text-[color:var(--muted-foreground-strong)] hover:text-[color:var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                               onClick={() => patchSection(section.key, (s) => withItems({ ...s, items: s.items.filter((i) => i.key !== item.key) }, []))}
                             >
@@ -311,6 +362,7 @@ export function DayPanel({ day, copyFrom, menus, onDirtyChange, onDay, onFullEdi
                         ))}
                       </ul>
                     )}
+                    {items.length > 0 && <p className="text-[13px] text-[color:var(--muted-foreground-strong)]">Toque no nome de um item para corrigir</p>}
                     <label htmlFor={inputId} className="block text-[13px] text-[color:var(--muted-foreground-strong)]">
                       {suggestions.length > 0 ? "Digite um item ou toque num que você já usou" : "Digite um item e aperte Enter"}
                     </label>
@@ -428,6 +480,12 @@ export function DayPanel({ day, copyFrom, menus, onDirtyChange, onDay, onFullEdi
               {published ? "Salvar mudanças" : "Publicar"}
             </Button>
           </div>
+          {exists && !published && (
+            <Button type="button" variant="ghost" className="min-h-[44px] w-full font-bold" style={{ color: "var(--state-cobrar-fg)" }} disabled={!draft || saving !== null} onClick={onDelete}>
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              Excluir rascunho
+            </Button>
+          )}
         </footer>
       </aside>
     </>

@@ -4,7 +4,7 @@ import { useToast } from "@/app/components/Toast";
 import { Button } from "@/app/components/ui/button";
 import { addDaysToDay, todaySP } from "@/lib/date-range";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/app/components/ui/dialog";
-import { AlertCircle, BookOpen, MessageCircle, Plus, RefreshCw } from "lucide-react";
+import { AlertCircle, BookOpen, MessageCircle, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BulkMenuDialog } from "../components/messages/BulkMenuDialog";
@@ -17,7 +17,7 @@ import { NextDays } from "./components/NextDays";
 import { TodayCard } from "./components/TodayCard";
 import { VisibilityBar } from "./components/VisibilityBar";
 import { WeekCards } from "./components/WeekCards";
-import { api, mondayOf, menuApi, toPayload, toDraft, type MenuDTO, type MenuOverview } from "./lib";
+import { api, dishLines, longDay, mondayOf, menuApi, toPayload, toDraft, type MenuDTO, type MenuOverview } from "./lib";
 
 const HISTORY_DAYS = 120;
 const AHEAD_DAYS = 45;
@@ -42,6 +42,9 @@ export default function MenusPage() {
   const [leaving, setLeaving] = useState<Destination | undefined>(undefined);
   const [copying, setCopying] = useState<string | null>(null);
   const [publishing, setPublishing] = useState<string | null>(null);
+  /** Rascunho que espera a confirmação para ser excluído. */
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [daysAhead, setDaysAhead] = useState<number>(MENU_DAYS_AHEAD.DEFAULT);
   const [savingAhead, setSavingAhead] = useState(false);
@@ -143,6 +146,22 @@ export default function MenusPage() {
     }
   };
 
+  const removeDraft = async () => {
+    if (!deleting) return;
+    setRemoving(true);
+    const result = await api<{ ok: true }>(`${menuApi(deleting)}?rascunho=1`, { method: "DELETE" });
+    setRemoving(false);
+    setDeleting(null);
+    if (result.ok) {
+      showToast("Rascunho excluído", "success");
+      if (panel?.day === deleting) move(null); // o painel mostrava o que acabou de sair
+    } else {
+      showToast(result.message, "error");
+    }
+    void load();
+  };
+  const deletingMenu = deleting ? byDay.get(deleting) : undefined;
+
   return (
     <div className={`space-y-6 ${panel ? "min-[1500px]:pr-[440px]" : ""}`}>
       <PageHeader
@@ -195,8 +214,9 @@ export default function MenusPage() {
                 onCopy={() => setCopying(today)}
                 onPublish={() => void publish(today)}
                 onSend={() => setBulkOpen(true)}
+                onDelete={() => setDeleting(today)}
               />
-              <NextDays days={next} today={today} daysAhead={daysAhead} byDay={byDay} publishing={publishing} active={panel?.day ?? null} onEdit={edit} onPublish={(day) => void publish(day)} />
+              <NextDays days={next} today={today} daysAhead={daysAhead} byDay={byDay} publishing={publishing} active={panel?.day ?? null} onEdit={edit} onPublish={(day) => void publish(day)} onDelete={setDeleting} />
             </div>
             <WeekCards
               monday={monday}
@@ -210,6 +230,7 @@ export default function MenusPage() {
               onEdit={edit}
               onCopy={setCopying}
               onPublish={(day) => void publish(day)}
+              onDelete={setDeleting}
               onWeek={(delta) => setMonday((m) => addDaysToDay(m, delta * 7))}
               onThisWeek={() => setMonday(mondayOf(today))}
             />
@@ -222,6 +243,7 @@ export default function MenusPage() {
               onOpen={edit}
               onCopy={setCopying}
               onPublish={(day) => void publish(day)}
+              onDelete={setDeleting}
             />
           </>
         )}
@@ -241,6 +263,7 @@ export default function MenusPage() {
             move(null);
             void load();
           }}
+          onDelete={() => setDeleting(panel.day)}
         />
       )}
 
@@ -258,6 +281,27 @@ export default function MenusPage() {
           }}
         />
       )}
+
+      <Dialog open={deleting !== null} onOpenChange={(open) => !open && !removing && setDeleting(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Excluir este rascunho?</DialogTitle>
+            <DialogDescription>
+              {deleting && longDay(deleting)}: {deletingMenu ? dishLines(deletingMenu).main : "Sem itens"}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="px-6 py-5 text-sm">O dia volta a ficar sem cardápio. Isso não tem volta.</div>
+          <DialogFooter className="flex-wrap">
+            <Button type="button" variant="outline" className="min-h-[44px]" disabled={removing} onClick={() => setDeleting(null)}>
+              Cancelar
+            </Button>
+            <Button type="button" variant="destructive" className="min-h-[44px]" loading={removing} onClick={() => void removeDraft()}>
+              {!removing && <Trash2 className="h-4 w-4" aria-hidden="true" />}
+              Excluir rascunho
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={leaving !== undefined} onOpenChange={(open) => !open && setLeaving(undefined)}>
         <DialogContent className="max-w-md">

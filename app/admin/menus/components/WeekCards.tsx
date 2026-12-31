@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/app/components/ui/button";
-import { ChevronLeft, ChevronRight, Copy, Pencil, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Pencil, Plus, Trash2 } from "lucide-react";
 import { dayNumber, dishLines, longDay, visibilityText, weekdayLong, weekRange, type MenuOverview } from "../lib";
 import { StatusPill } from "./StatusPill";
 
@@ -18,6 +18,7 @@ interface Props {
   onEdit: (day: string) => void;
   onCopy: (day: string) => void;
   onPublish: (day: string) => void;
+  onDelete: (day: string) => void;
   onWeek: (delta: number) => void;
   onThisWeek: () => void;
 }
@@ -25,7 +26,7 @@ interface Props {
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace("-feira", "");
 
 /** A semana escolhida, um cartão por dia com os pratos à vista. */
-export function WeekCards({ monday, days, isThisWeek, today, daysAhead, byDay, publishing, active, onEdit, onCopy, onPublish, onWeek, onThisWeek }: Props) {
+export function WeekCards({ monday, days, isThisWeek, today, daysAhead, byDay, publishing, active, onEdit, onCopy, onPublish, onDelete, onWeek, onThisWeek }: Props) {
   return (
     <section aria-labelledby="menus-week" className="space-y-3 text-[color:var(--foreground)]">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -97,6 +98,11 @@ export function WeekCards({ monday, days, isThisWeek, today, daysAhead, byDay, p
                       {menu.status === "draft" && <Pencil className="h-4 w-4" aria-hidden="true" />}
                       Editar
                     </Button>
+                    {menu.status === "draft" && (
+                      <Button type="button" variant="outline" className="min-h-[44px] w-11 px-0" style={{ color: "var(--state-cobrar-fg)" }} onClick={() => onDelete(day)} aria-label={`Excluir o rascunho de ${longDay(day)}`} title="Excluir rascunho">
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    )}
                   </>
                 )}
               </div>
