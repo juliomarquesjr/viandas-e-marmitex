@@ -34,9 +34,7 @@ export function TwoFactorStep({ loading, error, onSubmit, onCancel }: TwoFactorS
         </p>
       </div>
 
-      <CodeInput key={String(recovery)} value={code} onChange={setCode} recovery={recovery} autoFocus />
-      {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
-
+      {/* Antes do código: o sexto dígito já envia o formulário */}
       <label className="flex items-start gap-2.5 text-sm text-[color:var(--foreground)]">
         <input
           type="checkbox"
@@ -51,6 +49,9 @@ export function TwoFactorStep({ loading, error, onSubmit, onCancel }: TwoFactorS
           </span>
         </span>
       </label>
+
+      <CodeInput key={String(recovery)} value={code} onChange={setCode} recovery={recovery} submitOnComplete autoFocus />
+      {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
 
       <Button type="submit" size="lg" loading={loading} disabled={!code}>
         {loading ? "Verificando..." : "Entrar"}
