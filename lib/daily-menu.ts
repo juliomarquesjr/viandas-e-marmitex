@@ -55,7 +55,10 @@ const text = (value: unknown, max: number): string | null => {
 
 export type ValidationResult = { ok: true; value: MenuInput } | { ok: false; error: string };
 
-/** Valida e limpa o que veio do navegador. Seções sem itens e itens sem nome são descartados. */
+/**
+ * Valida e limpa o que veio do navegador. Itens sem nome são descartados. Seções sem itens saem do publicado,
+ * mas ficam no rascunho (com nome), para quem reabrir ver o que ainda falta preencher.
+ */
 export function validateMenuInput(raw: unknown): ValidationResult {
   if (!raw || typeof raw !== 'object') return { ok: false, error: 'Cardápio inválido.' };
   const body = raw as Record<string, unknown>;
@@ -88,8 +91,9 @@ export function validateMenuInput(raw: unknown): ValidationResult {
         vegetarian: i.vegetarian === true,
       });
     }
-    if (items.length === 0) continue;
-    sections.push({ name: text(s.name, MENU_LIMITS.SECTION_NAME) ?? 'Itens', items });
+    const name = text(s.name, MENU_LIMITS.SECTION_NAME);
+    if (items.length === 0 && (status === 'published' || !name)) continue;
+    sections.push({ name: name ?? 'Itens', items });
   }
 
   if (status === 'published' && sections.length === 0) {
@@ -112,7 +116,8 @@ export function validateMenuInput(raw: unknown): ValidationResult {
       note: text(body.note, MENU_LIMITS.NOTE),
       status,
       showOrderButton: body.showOrderButton !== false,
-      notifyCustomers: status === 'published' && body.notifyCustomers === true,
+      // no rascunho a escolha fica guardada; o aviso ao cliente só sai do publicado
+      notifyCustomers: body.notifyCustomers === true,
       sections,
     },
   };
@@ -149,9 +154,30 @@ export function summarizeMenu(menu: SummarySource): MenuSummary {
     title: menu.title,
     status: menu.status === 'published' ? 'published' : 'draft',
     itemCount: all.length,
-    mains: (menu.sections[0]?.items ?? []).slice(0, 3).map((i) => i.name),
+    mains: (menu.sections.find((s) => s.items.length > 0)?.items ?? []).slice(0, 3).map((i) => i.name),
     highlight: featured?.name ?? all[0]?.name ?? null,
   };
+}
+
+/**
+ * As seções de que um cardápio parte: as do último publicado (o rascunho pode estar pela metade) ou, sem nenhum,
+ * as duas de costume.
+ */
+export function usualSections(menus: Pick<MenuOverview, 'status' | 'sections'>[]): string[] {
+  const names = menus.find((m) => m.status === 'published' && m.sections.length > 0)?.sections.map((s) => s.name);
+  return names ?? ['Pratos principais', 'Acompanhamentos'];
+}
+
+/** Completa as seções com as de costume que faltam, na posição de costume, sem mexer na ordem das que já existem. */
+export function withMissingSections<T extends { name: string }>(sections: T[], usual: string[], blank: (name: string) => T): T[] {
+  const out = [...sections];
+  usual.forEach((name, i) => {
+    if (out.length >= MENU_LIMITS.SECTIONS || out.some((s) => sameName(s.name, name))) return;
+    // entra logo depois da seção de costume que vem antes dela
+    const before = usual.slice(0, i).reverse().map((n) => out.findIndex((s) => sameName(s.name, n))).find((at) => at >= 0);
+    out.splice(before === undefined ? 0 : before + 1, 0, blank(name));
+  });
+  return out;
 }
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
