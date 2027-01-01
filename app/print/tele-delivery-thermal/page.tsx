@@ -40,6 +40,7 @@ function TeleDeliveryThermalContent() {
   const startDateParam = searchParams.get('startDate');
   const endDateParam = searchParams.get('endDate');
   const productIdParam = searchParams.get('productId');
+  const totalsOnly = searchParams.get('totalsOnly') === '1';
 
   const [data, setData] = useState<TeleDeliveryData | null>(null);
   const [contactInfo, setContactInfo] = useState<{
@@ -62,7 +63,7 @@ function TeleDeliveryThermalContent() {
         setLoading(true);
         
         const [teleDeliveryResponse, configResponse] = await Promise.all([
-          fetch(`/api/tele-delivery-summary?startDate=${startDateParam}&endDate=${endDateParam}&productId=${productIdParam}`),
+          fetch(`/api/tele-delivery-summary?startDate=${startDateParam}&endDate=${endDateParam}&productId=${productIdParam}${totalsOnly ? '&totalsOnly=1' : ''}`),
           fetch('/api/config')
         ]);
 
@@ -115,7 +116,7 @@ function TeleDeliveryThermalContent() {
     };
 
     loadData();
-  }, [startDateParam, endDateParam, productIdParam]);
+  }, [startDateParam, endDateParam, productIdParam, totalsOnly]);
 
   // Auto print when page loads
   useEffect(() => {
@@ -176,6 +177,11 @@ function TeleDeliveryThermalContent() {
     );
   }
 
+  // Sem a lista de clientes, o total tem de bater com a soma dos dias (uma venda pode ter 2 teles)
+  const totalDeliveries = totalsOnly
+    ? data.salesByDay.reduce((sum, day) => sum + day.quantity, 0)
+    : data.summary.totalSales;
+
   return (
     <div className="thermal-report">
       {/* Header */}
@@ -213,7 +219,7 @@ function TeleDeliveryThermalContent() {
         <div className="thermal-row">
           <span>Total de Entregas:</span>
           <span className="thermal-value">
-            {data.summary.totalSales}
+            {totalDeliveries}
           </span>
         </div>
         <div className="thermal-row">
@@ -224,8 +230,35 @@ function TeleDeliveryThermalContent() {
         </div>
       </div>
 
+      {/* Só os totais: uma linha por dia */}
+      {totalsOnly && data.salesByDay.length > 0 && (
+        <div className="thermal-section">
+          <div className="thermal-section-title">
+            TELES POR DIA:
+          </div>
+          <table className="thermal-days">
+            <thead>
+              <tr>
+                <th>Dia</th>
+                <th>Teles</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.salesByDay.map((day) => (
+                <tr key={day.date}>
+                  <td>{formatDate(day.date)}</td>
+                  <td>{day.quantity}</td>
+                  <td>{formatCurrency(day.totalCents)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {/* Vendas por Dia */}
-      {data.salesByDay.length > 0 && (
+      {!totalsOnly && data.salesByDay.length > 0 && (
         <div className="thermal-section">
           <div className="thermal-section-title">
             VENDAS POR DIA:
@@ -253,7 +286,7 @@ function TeleDeliveryThermalContent() {
       )}
 
       {/* De quem é cada entrega */}
-      {data.sales.length > 0 && (
+      {!totalsOnly && data.sales.length > 0 && (
         <div className="thermal-section">
           <div className="thermal-section-title">
             ENTREGAS POR CLIENTE:
@@ -283,7 +316,7 @@ function TeleDeliveryThermalContent() {
           <div className="thermal-row">
             <span>Total de Entregas:</span>
             <span className="thermal-value">
-              {data.summary.totalSales}
+              {totalDeliveries}
             </span>
           </div>
           <div className="thermal-total-box">
@@ -434,6 +467,34 @@ function TeleDeliveryThermalContent() {
         .thermal-description {
           font-size: 12px;
           margin-bottom: 2px;
+        }
+
+        /* Tabela do modo "somente totais". O !important vence o layout de impressão,
+           que reduz toda tabela para 8px: ilegível na térmica */
+        .thermal-days {
+          width: 100%;
+          border-collapse: collapse;
+        }
+
+        .thermal-days th,
+        .thermal-days td {
+          padding: 2px 0 !important;
+          font-size: 12px !important;
+          font-weight: 500;
+          text-align: right;
+          white-space: nowrap;
+          background: none;
+          border-bottom: none;
+        }
+
+        .thermal-days th {
+          font-weight: 600;
+          border-bottom: 1px solid #000;
+        }
+
+        .thermal-days th:first-child,
+        .thermal-days td:first-child {
+          text-align: left;
         }
 
         /* Separadores */
