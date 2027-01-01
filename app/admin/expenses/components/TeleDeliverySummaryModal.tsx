@@ -12,6 +12,7 @@ import {
 } from "@/app/components/ui/dialog";
 import { Label } from "@/app/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select";
+import { Switch } from "@/app/components/ui/switch";
 import { ExternalLink, FileText, Package, Printer, Truck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { localDateString, todaySP } from "@/lib/date-range";
@@ -51,11 +52,16 @@ export function TeleDeliverySummaryModal({
   const [selectedProductId, setSelectedProductId] = useState<string>("");
   const [loadingProducts, setLoadingProducts] = useState(false);
 
+  const [totalsOnly, setTotalsOnly] = useState(false);
+
   const PRODUCT_SESSION_KEY = "tele-delivery-product-id";
+  const TOTALS_SESSION_KEY = "tele-delivery-totals-only";
 
   useEffect(() => {
     const loadProducts = async () => {
       if (!open) return;
+
+      setTotalsOnly(sessionStorage.getItem(TOTALS_SESSION_KEY) === "1");
 
       setLoadingProducts(true);
       try {
@@ -83,6 +89,11 @@ export function TeleDeliverySummaryModal({
   const handleProductChange = (id: string) => {
     setSelectedProductId(id);
     sessionStorage.setItem(PRODUCT_SESSION_KEY, id);
+  };
+
+  const handleTotalsOnlyChange = (checked: boolean) => {
+    setTotalsOnly(checked);
+    sessionStorage.setItem(TOTALS_SESSION_KEY, checked ? "1" : "0");
   };
 
   const handleCurrentMonth = () => {
@@ -126,13 +137,13 @@ export function TeleDeliverySummaryModal({
   };
 
   const handlePrintThermal = () => {
-    const url = `/print/tele-delivery-thermal?startDate=${startDate}&endDate=${endDate}&productId=${selectedProductId}`;
+    const url = `/print/tele-delivery-thermal?startDate=${startDate}&endDate=${endDate}&productId=${selectedProductId}${totalsOnly ? "&totalsOnly=1" : ""}`;
     window.open(url, "_blank");
     onOpenChange(false);
   };
 
   const handlePrintA4 = () => {
-    const url = `/print/tele-delivery-a4?startDate=${startDate}&endDate=${endDate}&productId=${selectedProductId}`;
+    const url = `/print/tele-delivery-a4?startDate=${startDate}&endDate=${endDate}&productId=${selectedProductId}${totalsOnly ? "&totalsOnly=1" : ""}`;
     window.open(url, "_blank");
     onOpenChange(false);
   };
@@ -249,6 +260,19 @@ export function TeleDeliverySummaryModal({
             )}
           </div>
 
+          {/* ── Conteúdo ── */}
+          <SectionDivider label="Conteúdo" />
+
+          <div className="flex items-center justify-between gap-4">
+            <Label htmlFor="tele-totals-only" className="flex-1 cursor-pointer">
+              <span className="block text-sm font-medium text-slate-900">Mostrar somente os totais</span>
+              <span className="block text-xs font-normal text-slate-500 mt-0.5">
+                Teles e valor de cada dia, sem os nomes dos clientes
+              </span>
+            </Label>
+            <Switch id="tele-totals-only" checked={totalsOnly} onCheckedChange={handleTotalsOnlyChange} />
+          </div>
+
           {/* ── Impressão ── */}
           <SectionDivider label="Formato de impressão" />
 
@@ -292,7 +316,7 @@ export function TeleDeliverySummaryModal({
                 </div>
                 <div>
                   <div className="font-semibold text-slate-900 text-sm">A4</div>
-                  <div className="text-xs text-slate-500 mt-0.5">Completo</div>
+                  <div className="text-xs text-slate-500 mt-0.5">{totalsOnly ? "Somente totais" : "Completo"}</div>
                 </div>
               </div>
             </button>

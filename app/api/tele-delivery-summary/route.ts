@@ -26,6 +26,8 @@ export async function GET(request: NextRequest) {
     const startDate = searchParams.get('startDate');
     const endDate = searchParams.get('endDate');
     const productId = searchParams.get('productId') || '3d0379a9-ad65-454b-8069-38f326462218'; // Valor padrão
+    // Só os totais por dia: os nomes dos clientes nem saem do banco
+    const totalsOnly = searchParams.get('totalsOnly') === '1';
 
     if (!startDate || !endDate) {
       return NextResponse.json(
@@ -79,7 +81,7 @@ export async function GET(request: NextRequest) {
       GROUP BY DATE_TRUNC('day', o."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo')
       ORDER BY date ASC`,
       // Limitado pelo teto de período acima e só com os campos que o relatório imprime
-      prisma.orderItem.findMany({
+      totalsOnly ? [] : prisma.orderItem.findMany({
         where: { productId, order: { createdAt: { gte: start, lte: end } } },
         orderBy: { order: { createdAt: 'asc' } },
         select: {
