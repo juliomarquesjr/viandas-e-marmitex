@@ -39,6 +39,7 @@ function TeleDeliveryA4Content() {
   const startDateParam = searchParams.get('startDate');
   const endDateParam = searchParams.get('endDate');
   const productIdParam = searchParams.get('productId');
+  const totalsOnly = searchParams.get('totalsOnly') === '1';
 
   const [data, setData] = useState<TeleDeliveryData | null>(null);
   const [systemTitle, setSystemTitle] = useState<string>('Sabores de Casa');
@@ -57,7 +58,7 @@ function TeleDeliveryA4Content() {
         setLoading(true);
         
         const [teleDeliveryResponse, configResponse] = await Promise.all([
-          fetch(`/api/tele-delivery-summary?startDate=${startDateParam}&endDate=${endDateParam}&productId=${productIdParam}`),
+          fetch(`/api/tele-delivery-summary?startDate=${startDateParam}&endDate=${endDateParam}&productId=${productIdParam}${totalsOnly ? '&totalsOnly=1' : ''}`),
           fetch('/api/config')
         ]);
 
@@ -86,7 +87,7 @@ function TeleDeliveryA4Content() {
     };
 
     loadData();
-  }, [startDateParam, endDateParam, productIdParam]);
+  }, [startDateParam, endDateParam, productIdParam, totalsOnly]);
 
   // Auto print when page loads
   useEffect(() => {
@@ -147,6 +148,11 @@ function TeleDeliveryA4Content() {
     );
   }
 
+  // Sem a lista de clientes, o total tem de bater com a soma dos dias (uma venda pode ter 2 teles)
+  const totalDeliveries = totalsOnly
+    ? data.salesByDay.reduce((sum, day) => sum + day.quantity, 0)
+    : data.summary.totalSales;
+
   return (
     <div className="print-container">
       {/* Cabeçalho do relatório */}
@@ -178,7 +184,7 @@ function TeleDeliveryA4Content() {
           <div className="bg-blue-50 p-4 rounded-lg">
             <p className="text-sm text-gray-600">Total de Entregas</p>
             <p className="text-xl font-bold text-blue-600">
-              {data.summary.totalSales}
+              {totalDeliveries}
             </p>
           </div>
           <div className="bg-purple-50 p-4 rounded-lg">
@@ -245,7 +251,7 @@ function TeleDeliveryA4Content() {
       )}
 
       {/* De quem é cada entrega */}
-      {data.sales.length > 0 && (
+      {!totalsOnly && data.sales.length > 0 && (
         <div className="p-6 border-t border-gray-200">
           <h3 className="text-lg font-semibold text-gray-800 mb-4">
             Entregas por Cliente
